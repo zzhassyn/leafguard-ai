@@ -1,0 +1,49 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Hackathon confidential data (NEVER commit raw CSVs or starter archive!)
+data/
+data_synth/
+starter/data/
+starter_synth/
+Predictive_Maintenance_participants/
+Predictive_Maintenance_participants.zip
+catboost_info/
+*.zip
+*.csv
+!configs/*.csv
+!predictions.csv
+
+# Model weights, GGUF, large artifacts, caches
+artifacts/
+models/
+llm/output/
+llm/data/*.jsonl
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.parquet
+*.db
+*.sqlite
+
+# Environment & secrets
+.env
+.env.local
+*.key
+*.pem
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

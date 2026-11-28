@@ -1,0 +1,32 @@
+# LeafGuard Predictive Maintenance — Bilingual RU/KZ Engineering Explainer & Shift Copilot
+# Fine-tuned locally on RTX 3050 (4 GB VRAM) using Soup Layer Streaming + 4-bit QLoRA.
+#
+# Run:
+#   python -m llm.build_sft_dataset --data-dir data --artifacts-dir artifacts
+#   soup train --config llm/soup.yaml --dry-run
+#   soup train --config llm/soup.yaml --yes
+#   soup export --model llm/output/leafguard-explainer-qwen25-3b --format gguf --quant q4_k_m
+
+base: Qwen/Qwen2.5-3B-Instruct
+task: sft
+
+data:
+  train: ./llm/data/train.jsonl
+  format: alpaca
+  val_split: 0.1
+  max_length: 1024
+
+training:
+  epochs: 3
+  lr: 2e-4
+  batch_size: 2          # Concrete batch_size required for stream_layers: true
+  gradient_checkpointing: true
+  quantization: 4bit
+  stream_layers: true    # Streams frozen decoder layers from RAM -> 4 GB GPU VRAM!
+  stream_source: auto
+  lora:
+    r: 16
+    alpha: 32
+    target_modules: auto
+
+output: ./llm/output/leafguard-explainer-qwen25-3b

@@ -1,0 +1,86 @@
+seed: 42
+
+paths:
+  data_dir: data
+  starter_dir: starter
+  artifacts_dir: artifacts
+  predictions_out: predictions.csv
+
+schema:
+  # Exact official hackathon columns (aliases in src/schema.py also keep sandbox compatibility)
+  row_id: row_id
+  asset_id: asset_id
+  asset_type: asset_type
+  date: date
+  target: fault_7d
+  healthy_label: healthy
+  workshop: workshop
+  nominal_power: nominal_power_kw
+  nominal_current: nominal_current_a
+  nominal_rpm: nominal_rpm
+  commission_date: commissioning_date
+  days_since_repair: days_since_repair
+  load_pct: load_pct
+  rpm: rpm
+  ambient_temp: ambient_temp_c
+  current: current_a
+  starts: starts
+  operating_hours: operating_hours
+  bearing_temp_mean: bearing_temp_mean_c
+  bearing_temp_max: bearing_temp_max_c
+  winding_temp_mean: winding_temp_mean_c
+  winding_temp_max: winding_temp_max_c
+  coupling_temp: coupling_temp_c
+  vib_mean: vibration_mean_mm_s
+  vib_max: vibration_max_mm_s
+  vib_1x: vibration_1x_mm_s
+  vib_2x: vibration_2x_mm_s
+  vib_hf: vibration_high_mm_s
+  pressure: pressure_bar
+  flow: flow_m3_h
+
+fault_classes:
+  - bearing_wear
+  - imbalance
+  - misalignment
+  - winding_overheat
+  - lubrication_loss
+  - overload
+  - cavitation
+
+validation:
+  n_temporal_folds: 4
+  embargo_days: 7
+  unseen_asset_fraction: 0.20
+  # Confirmed directly in official starter/evaluate.py:
+  # mask = y.fault_7d != 'healthy'; f1_score(y.loc[mask,'fault_7d'], y.loc[mask,'fault_type'], labels=CODES[1:], average='macro')
+  macro_f1_mode: fault_only
+
+features:
+  rolling_windows: [3, 7, 14, 21]
+  eb_prior_days: 10.0
+  cusum_k: 0.5
+  include_workshop_feature: false  # Test has unseen Workshop_5 (20% of test assets)!
+
+models:
+  use_lgbm: true
+  use_catboost: true
+  use_xgb: true
+  use_temporal_nn: true
+  nn_seq_len: 21
+  nn_epochs: 16
+  nn_batch_size: 256
+  nn_lr: 0.0015
+  gbdt_seeds: [42, 2026]
+  calibrate_risk: true
+
+llm:
+  gguf_path: llm/output/leafguard-explainer-qwen25-3b/model-q4_k_m.gguf
+  ollama_model: ""
+  max_tokens: 380
+  temperature: 0.1
+
+ui:
+  default_top_k: 10
+  risk_high_threshold: 0.65
+  risk_medium_threshold: 0.30
