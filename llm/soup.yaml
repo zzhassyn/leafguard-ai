@@ -24,6 +24,7 @@ training:
   quantization: 4bit
   stream_layers: true    # Streams frozen decoder layers from RAM -> 4 GB GPU VRAM!
   stream_source: auto
+  stream_loss_chunk: 128 # Chunks head/loss logits to fit 4 GB RTX 3050 VRAM at max_length 1024
   lora:
     r: 16
     alpha: 32

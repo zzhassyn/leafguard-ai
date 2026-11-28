@@ -31,6 +31,7 @@ dependencies = [
 [project.optional-dependencies]
 dl = [
     "torch>=2.4.0",
+    "pytabkit>=1.8.0",
 ]
 llm = [
     "soup-cli[train]",

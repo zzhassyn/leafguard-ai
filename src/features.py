@@ -271,13 +271,34 @@ class CausalFeatureEngine:
         key_sensors = [
             s for s in self.schema.primary_sensor_cols if f"res__{s}" in res_sorted.columns
         ]
-        # Also include load_pct in temporal dynamics (overload requires rising load!)
+        # Also include load_pct & nominal current ratio in temporal dynamics (overload persistence!)
         load_col = self.schema.col("load_pct")
+        curr_col = self.schema.col("current")
+        nom_curr_col = self.schema.col("nominal_current")
         temporal_targets: list[tuple[str, pd.Series, pd.Series | None]] = []
         for s in key_sensors:
             temporal_targets.append((f"res_{s}", res_sorted[f"res__{s}"], res_sorted[f"z__{s}"]))
         if load_col and load_col in work.columns:
-            temporal_targets.append(("load_pct", pd.to_numeric(work[load_col], errors="coerce"), None))
+            load_s = pd.to_numeric(work[load_col], errors="coerce")
+            temporal_targets.append(("load_pct", load_s, None))
+            ck = work["__cycle_key__"]
+            for l_thr in (90.0, 95.0, 100.0):
+                l_flag = pd.Series((load_s.to_numpy(dtype=np.float32) > l_thr).astype(np.float32))
+                l_grp = l_flag.groupby(ck, sort=False)
+                feat[f"load__frac_gt{int(l_thr)}_7d"] = l_grp.rolling(7, min_periods=1).mean().to_numpy(dtype=np.float32)
+                if l_thr >= 95.0:
+                    feat[f"load__frac_gt{int(l_thr)}_14d"] = l_grp.rolling(14, min_periods=1).mean().to_numpy(dtype=np.float32)
+        if curr_col and nom_curr_col and curr_col in work.columns and nom_curr_col in work.columns:
+            c_ratio = pd.to_numeric(work[curr_col], errors="coerce") / (
+                pd.to_numeric(work[nom_curr_col], errors="coerce").replace(0.0, np.nan)
+            )
+            temporal_targets.append(("curr_ratio", c_ratio, None))
+            ck = work["__cycle_key__"]
+            for c_thr, tag in [(0.95, "095"), (1.00, "100")]:
+                c_flag = pd.Series((c_ratio.to_numpy(dtype=np.float32) > c_thr).astype(np.float32))
+                c_grp = c_flag.groupby(ck, sort=False)
+                feat[f"curr_ratio__frac_gt{tag}_7d"] = c_grp.rolling(7, min_periods=1).mean().to_numpy(dtype=np.float32)
+                feat[f"curr_ratio__frac_gt{tag}_14d"] = c_grp.rolling(14, min_periods=1).mean().to_numpy(dtype=np.float32)
 
         cycle_keys = work["__cycle_key__"].to_numpy()
         # Find contiguous slice boundaries for fast numpy group iteration (work is sorted by asset_id, date!)
@@ -343,14 +364,26 @@ class CausalFeatureEngine:
             feat[f"{name}__accel_7_14"] = (slope7 - slope14).astype(np.float32)
             feat[f"{name}__accel_3_14"] = (slope3 - slope14).astype(np.float32)
             feat[f"{name}__proj_7d"] = (vals.astype(np.float32) + 7.0 * np.nan_to_num(slope7, nan=0.0)).astype(np.float32)
+            feat[f"{name}__proj_quad_7d"] = (
+                vals.astype(np.float32)
+                + 7.0 * np.nan_to_num(slope7, nan=0.0)
+                + 12.0 * np.nan_to_num(slope3 - slope14, nan=0.0)
+            ).astype(np.float32)
             feat[f"{name}__eb_dev"] = eb_dev
             feat[f"{name}__consec_rise"] = consec
 
             if z_series is not None and cusum_arr is not None:
-                feat[f"{name}__cusum"] = cusum_arr
+                # Asset-personal EB z-score using strictly train-fitted sensor residual std (100% causal, zero leakage!)
                 z_np = z_series.to_numpy(dtype=np.float32)
+                sensor_key = name[4:] if name.startswith("res_") else name
+                g_std = float(self.residual_model.global_residual_std.get(sensor_key, 1.0)) if self.residual_model else 1.0
+                within_scale = max(1e-4, g_std * 0.72)
+                z_eb = (eb_dev / within_scale).astype(np.float32)
+                feat[f"{name}__z_eb"] = z_eb
+                feat[f"{name}__cusum"] = cusum_arr
                 above_15 = (z_np > 1.5).astype(np.float32)
                 above_25 = (z_np > 2.5).astype(np.float32)
+                above_eb2 = (z_eb > 2.0).astype(np.float32)
                 feat[f"{name}__frac_z15_7d"] = (
                     pd.Series(above_15)
                     .groupby(work["__cycle_key__"], sort=False)
@@ -362,6 +395,13 @@ class CausalFeatureEngine:
                     pd.Series(above_25)
                     .groupby(work["__cycle_key__"], sort=False)
                     .rolling(14, min_periods=1)
+                    .mean()
+                    .to_numpy(dtype=np.float32)
+                )
+                feat[f"{name}__frac_zeb2_7d"] = (
+                    pd.Series(above_eb2)
+                    .groupby(work["__cycle_key__"], sort=False)
+                    .rolling(7, min_periods=1)
                     .mean()
                     .to_numpy(dtype=np.float32)
                 )
@@ -533,11 +573,35 @@ class CausalFeatureEngine:
                 feat["phys__overload_joint_idx"] = np.minimum(
                     (load - 75.0) / 12.0, np.minimum(z_curr, z_wt)
                 )
-            # Razor-sharp separators for the only 2 residual confusion pairs (overload<->cavitation & lube<->overload)
-            if z_bt is not None and z_wt is not None:
-                feat["phys__lube_vs_overload"] = z_bt - z_wt - 1.5 * np.maximum(0.0, (load - 85.0) / 15.0)
+            # Razor-sharp separators for residual confusion pairs — NaN-safe for gearbox (no winding/current)!
+            if z_bt is not None:
+                z_wt_safe = np.nan_to_num(z_wt, nan=0.0) if z_wt is not None else np.zeros_like(z_bt)
+                curr_exc = (
+                    np.nan_to_num(curr / (nom_curr + eps) - 0.90, nan=0.0)
+                    if (curr is not None and nom_curr is not None)
+                    else np.zeros_like(z_bt)
+                )
+                lube_vs_ov = z_bt - 0.8 * z_wt_safe - 1.8 * np.maximum(0.0, (load - 85.0) / 15.0) - 2.5 * np.maximum(0.0, curr_exc)
+                feat["phys__lube_vs_overload"] = lube_vs_ov
+                feat["phys__lube_vs_overload_mean7d"] = (
+                    pd.Series(lube_vs_ov)
+                    .groupby(work["__cycle_key__"], sort=False)
+                    .rolling(7, min_periods=1)
+                    .mean()
+                    .to_numpy(dtype=np.float32)
+                )
                 if z_vhf is not None:
-                    feat["phys__overload_vs_cavitation"] = (load - 85.0) / 15.0 + z_bt + z_wt - 2.0 * z_vhf
+                    feat["phys__overload_vs_cavitation"] = (
+                        (load - 85.0) / 15.0 + z_bt + z_wt_safe + 2.0 * curr_exc - 2.2 * z_vhf
+                    )
+            if "phys__overload_exact" in feat:
+                feat["phys__overload_exact_mean7d"] = (
+                    pd.Series(feat["phys__overload_exact"])
+                    .groupby(work["__cycle_key__"], sort=False)
+                    .rolling(7, min_periods=1)
+                    .mean()
+                    .to_numpy(dtype=np.float32)
+                )
 
         # 6) Cavitation (pump-only: pressure/flow drop & instability + HF vibration WITHOUT bearing heat!)
         if press is not None and flow is not None:
@@ -608,3 +672,11 @@ class CausalFeatureEngine:
             with np.errstate(all="ignore"):
                 feat["global__max_cusum"] = np.nanmax(c_mat, axis=1)
                 feat["global__sum_cusum"] = np.nansum(c_mat, axis=1)
+
+        zeb_cols = [k for k in feat if k.endswith("__z_eb")]
+        if zeb_cols:
+            zeb_mat = np.column_stack([np.asarray(feat[k], dtype=np.float32) for k in zeb_cols])
+            with np.errstate(all="ignore"):
+                feat["global__zeb_max"] = np.nanmax(zeb_mat, axis=1)
+                feat["global__zeb_abs_max"] = np.nanmax(np.abs(zeb_mat), axis=1)
+                feat["global__zeb_l2"] = np.sqrt(np.nansum(np.square(zeb_mat), axis=1))

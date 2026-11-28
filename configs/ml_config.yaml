@@ -67,12 +67,16 @@ models:
   use_catboost: true
   use_xgb: true
   use_temporal_nn: true
+  use_realmlp: true
+  use_tabpfn: false   # Optional: set true only if TABPFN_TOKEN is configured locally
+  realmlp_epochs: 24
   nn_seq_len: 21
   nn_epochs: 16
   nn_batch_size: 256
   nn_lr: 0.0015
   gbdt_seeds: [42, 2026]
   calibrate_risk: true
+  use_l2_temporal_stacker: true
 
 llm:
   gguf_path: llm/output/leafguard-explainer-qwen25-3b/model-q4_k_m.gguf

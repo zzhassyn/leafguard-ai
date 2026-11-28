@@ -135,3 +135,37 @@ def test_temporal_nn_sequences_strictly_causal(tmp_path) -> None:
 
     past_mask = (dates <= t0).to_numpy()
     np.testing.assert_allclose(seq_orig[past_mask], seq_corr[past_mask], rtol=0.0, atol=0.0)
+
+
+def test_l2_causal_stacker_features_no_future_leakage() -> None:
+    from src.postprocess import build_l2_causal_features
+
+    rng = np.random.default_rng(99)
+    dates = pd.date_range("2026-01-01", periods=25, freq="D")
+    meta = pd.DataFrame(
+        {
+            "asset_id": ["A1"] * 25 + ["A2"] * 25,
+            "date": list(dates) + list(dates),
+            "days_since_repair": list(range(10, 35)) + list(range(5, 15)) + list(range(0, 15)),
+        }
+    )
+    l1_orig = rng.normal(0.0, 1.5, size=len(meta))
+    snap_orig = rng.normal(0.0, 1.5, size=len(meta))
+    ovr_orig = rng.uniform(0.01, 0.9, size=(len(meta), 7))
+    obs = np.concatenate([np.arange(25), np.arange(25)]).astype(np.float32)
+
+    X_orig = build_l2_causal_features(l1_orig, snap_orig, ovr_orig, meta, "asset_id", "date", "days_since_repair", obs)
+
+    # Corrupt everything strictly AFTER day 12!
+    t0 = dates[12]
+    future = (meta["date"] > t0).to_numpy()
+    l1_corr = l1_orig.copy()
+    snap_corr = snap_orig.copy()
+    ovr_corr = ovr_orig.copy()
+    l1_corr[future] = 50.0
+    snap_corr[future] = -50.0
+    ovr_corr[future] = 0.999
+
+    X_corr = build_l2_causal_features(l1_corr, snap_corr, ovr_corr, meta, "asset_id", "date", "days_since_repair", obs)
+    past_eq = (meta["date"] <= t0).to_numpy()
+    np.testing.assert_allclose(X_orig[past_eq], X_corr[past_eq], rtol=0.0, atol=0.0)

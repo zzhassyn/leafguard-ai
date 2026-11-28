@@ -84,9 +84,10 @@ def test_single_day_unseen_asset_has_only_one_valid_sequence_step(training_data,
     engine, training_features = fitted_engine
     singleton = test_data.loc[test_data.asset_id == 99]
     features, residuals = engine.transform(singleton, history_df=training_data)
+    from src.postprocess import compute_causal_obs_days
+
     assert len(features) == len(residuals) == 1
-    assert features.iloc[0]["asset_obs_days"] == 0
-    assert features.iloc[0]["cycle_obs_days"] == 0
+    assert compute_causal_obs_days(singleton, "asset_id", "date", history_df=training_data)[0] == 0
     sequence_columns = select_sequence_columns(training_features)
     _, mean, std = build_causal_sequences(training_data, training_features, sequence_columns, engine.schema)
     sequences, _, _ = build_causal_sequences(

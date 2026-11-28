@@ -18,6 +18,7 @@ from src.error_analysis import analyze_oof
 from src.features import CausalFeatureEngine
 from src.models_gbdt import apply_fault_mask, compute_asset_type_fault_mask, fit_gbdt_fold
 from src.models_nn import TORCH_AVAILABLE, fit_temporal_nn_fold
+from src.models_sota import fit_sota_tabular_fold
 from src.postprocess import EnsemblePostProcessor, compute_causal_obs_days
 from src.schema import merge_assets, resolve_schema
 from src.utils import LOGGER, ensure_dir, load_config, save_json, seed_everything, setup_logging
@@ -35,6 +36,7 @@ def train_pipeline(
     if fast:
         cfg["models"]["gbdt_seeds"] = [42]
         cfg["models"]["nn_epochs"] = 6
+        cfg["models"]["realmlp_epochs"] = 8
         cfg["validation"]["n_temporal_folds"] = 3
 
     seed = int(cfg.get("seed", 42))
@@ -78,6 +80,8 @@ def train_pipeline(
     oof_indices: list[np.ndarray] = []
     oof_unseen_flags: list[np.ndarray] = []
     oof_obs_days: list[np.ndarray] = []
+    oof_fold_ids: list[np.ndarray] = []
+    oof_ovr_list: list[np.ndarray] = []
     oof_risk_by_fam: dict[str, list[np.ndarray]] = {}
     oof_fault_by_fam: dict[str, list[np.ndarray]] = {}
     fold_logs: list[dict[str, Any]] = []
@@ -117,6 +121,24 @@ def train_pipeline(
         for fam, probs in f_joint.items():
             f_preds[fam] = apply_fault_mask(probs, va_atypes, mask_map)
 
+        # Per-Fault One-vs-Rest Specialist Heads (boosts quiet faults: overload, lubrication_loss, cavitation!)
+        ovr_mat = gbdt_models.predict_ovr_fault_risks(X_va, va_atypes, mask_map)
+        if ovr_mat is not None:
+            r_preds["ovr_max"] = np.clip(np.max(ovr_mat, axis=1), 1e-5, 1.0 - 1e-5)
+            r_preds["ovr_union"] = np.clip(1.0 - np.prod(1.0 - ovr_mat, axis=1), 1e-5, 1.0 - 1e-5)
+            ovr_norm = ovr_mat / np.clip(ovr_mat.sum(axis=1, keepdims=True), 1e-12, None)
+            f_preds["ovr_specialist"] = apply_fault_mask(ovr_norm, va_atypes, mask_map)
+            oof_ovr_list.append(ovr_mat)
+
+        # Kaggle/GitHub SOTA Tabular Neural Network (pytabkit RealMLP-TD on RTX 3050 GPU!)
+        sota_models = fit_sota_tabular_fold(tr_df, X_tr, y_tr, schema, cfg, seed=seed + fold.fold_id)
+        if sota_models is not None:
+            rmlp_r = sota_models.predict_risk(X_va)
+            if rmlp_r is not None:
+                r_preds["realmlp_prox"] = rmlp_r
+            for fam, probs in sota_models.predict_fault_by_family(X_va).items():
+                f_preds[fam] = apply_fault_mask(probs, va_atypes, mask_map)
+
         # Optional PyTorch Causal Temporal NN
         if TORCH_AVAILABLE and cfg.get("models", {}).get("use_temporal_nn", True):
             nn_model = fit_temporal_nn_fold(
@@ -129,6 +151,7 @@ def train_pipeline(
 
         oof_indices.append(fold.val_idx)
         oof_unseen_flags.append(fold.val_is_unseen)
+        oof_fold_ids.append(np.full(len(fold.val_idx), fold.fold_id, dtype=int))
         oof_obs_days.append(
             compute_causal_obs_days(va_df, schema.col("asset_id"), schema.col("date"), history_df=tr_df)
         )
@@ -160,14 +183,19 @@ def train_pipeline(
             f_metrics["macro_f1"],
         )
 
-    # 2. Aggregate OOF predictions & fit Ensemble Post-Processor
+    # 2. Aggregate OOF predictions & fit Ensemble Post-Processor (+ Nested L2 Causal Meta-Stacker)
     all_oof_idx = np.concatenate(oof_indices)
     all_oof_unseen = np.concatenate(oof_unseen_flags)
     all_oof_obs_days = np.concatenate(oof_obs_days)
+    all_oof_fold_ids = np.concatenate(oof_fold_ids)
+    all_oof_ovr = np.vstack(oof_ovr_list) if len(oof_ovr_list) == len(oof_indices) else None
     y_oof_str = y_all_str[all_oof_idx]
+    meta_oof = train_df.iloc[all_oof_idx].reset_index(drop=True)
 
-    oof_r_concat = {fam: np.concatenate(arrs) for fam, arrs in oof_risk_by_fam.items()}
-    oof_f_concat = {fam: np.concatenate(arrs) for fam, arrs in oof_fault_by_fam.items()}
+    # Keep only families present in ALL folds cleanly
+    n_f_done = len(oof_indices)
+    oof_r_concat = {fam: np.concatenate(arrs) for fam, arrs in oof_risk_by_fam.items() if len(arrs) == n_f_done}
+    oof_f_concat = {fam: np.concatenate(arrs) for fam, arrs in oof_fault_by_fam.items() if len(arrs) == n_f_done}
 
     # Log single-family AP & macro-F1 for ablation table in README!
     family_metrics: dict[str, Any] = {}
@@ -197,8 +225,19 @@ def train_pipeline(
         oof_f_concat,
         calibrate_risk=bool(cfg.get("models", {}).get("calibrate_risk", True)),
         obs_days_oof=all_oof_obs_days,
+        ovr_risks_oof=all_oof_ovr,
+        meta_oof=meta_oof,
+        fold_ids_oof=all_oof_fold_ids,
+        aid_col=schema.col("asset_id"),
+        date_col=schema.col("date"),
+        dsr_col=schema.col("days_since_repair"),
+        use_l2_stacker=bool(cfg.get("models", {}).get("use_l2_temporal_stacker", True)),
     )
-    LOGGER.info("Adaptive cold-start snap alpha: %.3f", postproc.cold_snap_alpha)
+    LOGGER.info(
+        "Adaptive cold-start snap alpha: %.3f | L2 causal temporal stacker weight: %.3f",
+        postproc.cold_snap_alpha,
+        postproc.l2_blend_weight,
+    )
     oof_metrics = evaluate_predictions(
         y_oof_str,
         oof_final_risk,
@@ -243,6 +282,8 @@ def train_pipeline(
     final_mask_map = compute_asset_type_fault_mask(train_df, schema)
     final_gbdt = fit_gbdt_fold(X_full, y_all_str, None, None, schema, cfg, train_df_meta=train_df)
 
+    final_sota = fit_sota_tabular_fold(train_df, X_full, y_all_str, schema, cfg, seed=seed)
+
     final_nn = None
     if TORCH_AVAILABLE and cfg.get("models", {}).get("use_temporal_nn", True):
         final_nn = fit_temporal_nn_fold(train_df, X_full, y_all_str, None, None, None, schema, cfg, seed=seed)
@@ -264,6 +305,7 @@ def train_pipeline(
         "feature_engine": final_fe,
         "mask_map": final_mask_map,
         "gbdt_models": final_gbdt,
+        "sota_models": final_sota,
         "nn_model": final_nn,
         "postproc": postproc,
     }
@@ -274,6 +316,9 @@ def train_pipeline(
         "n_train_rows": int(len(train_df)),
         "n_features": int(len(final_fe.feature_columns)),
         "torch_used": bool(final_nn is not None),
+        "realmlp_used": bool(final_sota is not None and final_sota.risk_model is not None),
+        "cold_snap_alpha": float(postproc.cold_snap_alpha),
+        "l2_blend_weight": float(postproc.l2_blend_weight),
         "oof_metrics": oof_metrics,
         "fault_classes": schema.fault_classes,
         "healthy_label": schema.healthy_label,

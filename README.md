@@ -92,28 +92,37 @@ python -m app.tg_bot
    - `overload`: превышение `load_pct > 85%`, ток на кВт мощности, совместный индекс `min(load, current, winding_temp)`;
    - `cavitation` (насосы): волатильность (`std_7d / mean`) давления и расхода, падение гидравлического КПД `flow / rpm` и `pressure / rpm^2` в связке с ВЧ-вибрацией.
 
-### 2.3. Двухголовый ансамбль + Валидация
+### 2.3. Двухголовый ансамбль (5 архитектур) + Валидация
 - **Валидация (`src/validation.py`):** 4-фолдовая Expanding Temporal CV с **7-дневным embargo gap** (исключает перекрытие 7-дневного таргета) + стратифицированное по `asset_type` выделение **20% unseen-оборудования** в каждом фолде (точное зеркало нового `Workshop_5` в `test.csv`, содержащего по 12 агрегатов каждого типа).
-- **Stage 1 (`risk_7d` — Average Precision):** разнородный ансамбль **CatBoost + LightGBM + XGBoost + Smooth Proximity-to-Failure Regressors (`lgbm_prox`, `catboost_prox`, `xgb_prox`) + Hard-Negative Binary (`lgbm_hardneg`) + Cold-Start Snapshot Models (`snap_lgbm`, `snap_catboost`) + PyTorch Causal Multi-Scale 1D-CNN & Unidirectional GRU** (обучается на локальной GPU с 22% cold-start left-truncation аугментацией), logit-блендинг + адаптивный cold-start гейт на первые 14 дней (`alpha = 0.95`) + строго монотонная Platt-калибровка (сохраняет 100% ранга AP без ступенек).
-- **Stage 2 (`fault_type` — macro-F1):** ансамбль Conditional 7-class моделей (`CatBoost + LightGBM + XGBoost + PyTorch Temporal NN` с `balanced` весами) + Joint 8-class модели + эмпирическая физическая маска допустимости по `asset_type` + регуляризованная координатная оптимизация множителей классов на OOF.
+- **Stage 1 (`risk_7d` — Average Precision):** ансамбль из **5 разнородных семейств**:
+  1. **CatBoost** (`binary` + `prox` + cold-start `snap_catboost`);
+  2. **LightGBM** (`binary` + `hardneg` + `prox` + cold-start `snap_lgbm` + **7 Per-Fault One-vs-Rest специалистов**, обученных строго на физически совместимых типах оборудования);
+  3. **XGBoost** (`binary` + `prox`);
+  4. **`pytabkit` RealMLP-TD** (`dholzmueller/pytabkit`, нейросеть с PLR-эмбеддингами на RTX 3050 CUDA — **лучшая одиночная модель на unseen-оборудовании: `AP_unseen = 0.82071`**);
+  5. **PyTorch Causal Multi-Scale 1D-CNN + Unidirectional GRU** на RTX 3050 CUDA (с 22% cold-start left-truncation аугментацией и smooth-proximity loss).
+  Поверх L1 работают logit-блендинг, адаптивный cold-start гейт на первые 14 дней (`alpha = 0.65`), вложенная проверка Level-2 Causal Temporal Meta-Stacker и строго монотонная Platt-калибровка.
+- **Stage 2 (`fault_type` — macro-F1):** ансамбль **`pytabkit` RealMLP-TD Classifier (64% веса) + CatBoost + LightGBM (conditional + joint) + XGBoost + PyTorch Temporal NN + OvR Specialists** с эмпирической физической маской допустимости по `asset_type`.
 
 ### 2.4. Результаты валидации на официальном датасете (60 000 строк)
 
 | Этап / модель | OOF AP (`risk_7d`) | AP `known` (80%) | AP `unseen` (20%) | OOF `macro-F1` (положит. строки) |
 | :--- | :---: | :---: | :---: | :---: |
 | Официальный Baseline (`starter/baseline/predict.py` на `train.csv`) | `0.71626` | — | — | `0.56487` |
-| Single `LightGBM` (binary) | `0.80534` | `0.83212` | `0.67264` | — |
-| Single `XGBoost` (binary) | `0.81026` | `0.83908` | `0.68901` | — |
-| Single `CatBoost` (binary) | `0.82719` | `0.84234` | `0.75752` | — |
-| Single `lgbm_prox` (Smooth Proximity Regressor) | `0.83141` | `0.83885` | `0.79526` | — |
-| Single `snap_lgbm` (Cold-Start History-Free Model) | `0.83260` | `0.83751` | `0.81991` | — |
+| Single `PyTorch Causal 1D-CNN/GRU` (RTX 3050) | `0.79872` | `0.82026` | `0.71100` | — |
+| Single `pytabkit RealMLP-TD` (RTX 3050) | `0.80516` | `0.80314` | **`0.82071`** | — |
+| Single `LightGBM` (binary) | `0.81091` | `0.82524` | `0.74804` | — |
+| Single `XGBoost` (binary) | `0.82614` | `0.83958` | `0.77273` | — |
+| Single `CatBoost` (binary) | `0.83296` | `0.85370` | `0.76122` | — |
+| Single `lgbm_prox` (Smooth Proximity Regressor) | `0.83581` | `0.84254` | `0.80469` | — |
+| Single `snap_lgbm` (Cold-Start History-Free Model) | `0.83892` | `0.84547` | `0.81476` | — |
 | LeafGuard V1 Ensemble | `0.84353` | `0.86416` | `0.74267` | `0.96114` |
-| **LeafGuard V2 Ensemble (финал + Cold-Start Gate)** | **`0.85613`** | **`0.86205`** | **`0.82944`** | **`0.96280`** |
+| LeafGuard V2 Ensemble (+Cold-Start Gate +Platt) | `0.85613` | `0.86205` | `0.82944` | `0.96280` |
+| **LeafGuard V3 Ensemble (финал: 5 архитектур + RealMLP + OvR + `z_eb`)** | **`0.86227`** | **`0.87113`** | **`0.82495`** | **`0.95912`** |
 
-**Поклассовый OOF F1 на положительных строках (LeafGuard V2):**
-- `imbalance`: **1.0000** | `misalignment`: **1.0000** | `bearing_wear`: **0.9972**
-- `cavitation`: **0.9833** (Precision 1.0000, Recall 0.9672) | `winding_overheat`: **0.9780**
-- `lubrication_loss`: **0.9224** | `overload`: **0.8586**
+**Поклассовый OOF F1 на положительных строках (LeafGuard V3):**
+- `imbalance`: **1.0000** | `misalignment`: **0.9973** | `bearing_wear`: **0.9972**
+- `winding_overheat`: **0.9867** | `cavitation`: **0.9531** (Recall `1.0000`)
+- `lubrication_loss`: **0.9300** | `overload`: **0.8495**
 - Путаница `bearing_wear ↔ lubrication_loss`: **0 / 0**; `imbalance ↔ misalignment`: **0 / 0**.
 
 ---

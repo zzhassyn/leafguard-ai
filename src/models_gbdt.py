@@ -142,6 +142,7 @@ def apply_fault_mask(
 @dataclass
 class GBDTFoldModels:
     risk_models: dict[str, list[Any]] = field(default_factory=dict)
+    ovr_fault_models: dict[str, Any] = field(default_factory=dict)
     fault_cond_models: dict[str, list[Any]] = field(default_factory=dict)
     fault_joint_models: dict[str, list[Any]] = field(default_factory=dict)
     fault_classes: list[str] = field(default_factory=list)
@@ -159,6 +160,30 @@ class GBDTFoldModels:
             ]
             preds[fam] = np.mean(p_list, axis=0)
         return preds
+
+    def predict_ovr_fault_risks(
+        self,
+        X: pd.DataFrame,
+        asset_types: pd.Series | np.ndarray,
+        mask_map: dict[str, np.ndarray],
+    ) -> np.ndarray | None:
+        """Return (N, K) matrix of per-fault One-vs-Rest specialist proximity risks in [1e-5, 1-1e-5]."""
+        if not self.ovr_fault_models:
+            return None
+        n = len(X)
+        k = len(self.fault_classes)
+        out = np.full((n, k), 1e-5, dtype=np.float64)
+        for j, cname in enumerate(self.fault_classes):
+            m = self.ovr_fault_models.get(cname)
+            if m is not None:
+                out[:, j] = np.clip(m.predict(X), 1e-5, 1.0 - 1e-5)
+        if mask_map:
+            atypes = np.asarray(asset_types, dtype=str)
+            for atype, m_vec in mask_map.items():
+                idx = atypes == atype
+                if np.any(idx):
+                    out[idx] = np.where(m_vec[None, :] > 0.0, out[idx], 1e-5)
+        return out
 
     def predict_fault_cond_by_family(self, X: pd.DataFrame) -> dict[str, np.ndarray]:
         preds: dict[str, np.ndarray] = {}
@@ -429,6 +454,46 @@ def fit_gbdt_fold(
                 )
                 reg_x.fit(X_train, y_prox_sharp, verbose=False)
                 bundle.risk_models["xgb_prox"] = [reg_x]
+
+            # 4) Per-Fault One-vs-Rest Specialist Risk Heads!
+            # Each fault mechanism (especially quiet overload, cavitation, lubrication_loss) gets
+            # its OWN dedicated regressor trained strictly on compatible asset_types!
+            if m_cfg.get("use_lgbm", True):
+                atype_col = schema.col("asset_type")
+                tr_atypes = (
+                    train_df_meta[atype_col].astype(str).to_numpy()
+                    if atype_col and atype_col in train_df_meta.columns
+                    else np.full(len(train_df_meta), "all")
+                )
+                for c_idx, cname in enumerate(fault_classes):
+                    # Binary label string keeping ONLY class `cname` vs healthy
+                    y_c_str = np.where(y_train_str == cname, cname, schema.healthy_label)
+                    n_pos_c = int((y_c_str == cname).sum())
+                    if n_pos_c < 8:
+                        continue
+                    y_prox_c, _ = build_smooth_proximity_target(train_df_meta, y_c_str, schema, sharp=True)
+                    # Restrict training rows strictly to asset_types where this fault physically exists!
+                    valid_types = set(tr_atypes[y_c_str == cname].tolist())
+                    type_mask = np.isin(tr_atypes, list(valid_types))
+                    if int(type_mask.sum()) < 50:
+                        type_mask = np.ones(len(X_train), dtype=bool)
+                    ovr_m = LGBMRegressor(
+                        n_estimators=420,
+                        learning_rate=0.032,
+                        num_leaves=23,
+                        max_depth=5,
+                        min_child_samples=25,
+                        subsample=0.8,
+                        subsample_freq=1,
+                        colsample_bytree=0.50,
+                        reg_alpha=1.0,
+                        reg_lambda=5.0,
+                        random_state=seeds[0] + 100 + c_idx,
+                        n_jobs=-1,
+                        verbose=-1,
+                    )
+                    ovr_m.fit(X_train.iloc[type_mask], y_prox_c[type_mask])
+                    bundle.ovr_fault_models[cname] = ovr_m
 
     # ---------- STAGE 2A: CONDITIONAL 7-CLASS FAULT CLASSIFIER (trained on fault rows!) ----------
     tr_fmask = y_tr_bin == 1

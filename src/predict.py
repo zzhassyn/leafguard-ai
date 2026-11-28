@@ -33,6 +33,7 @@ def predict_dataframe(
     fe = bundle["feature_engine"]
     mask_map = bundle["mask_map"]
     gbdt = bundle["gbdt_models"]
+    sota_models = bundle.get("sota_models")
     nn_model = bundle["nn_model"]
     postproc = bundle["postproc"]
 
@@ -51,6 +52,20 @@ def predict_dataframe(
     for fam, probs in f_joint.items():
         f_preds[fam] = apply_fault_mask(probs, test_atypes, mask_map)
 
+    ovr_mat = gbdt.predict_ovr_fault_risks(X_test, test_atypes, mask_map) if hasattr(gbdt, "predict_ovr_fault_risks") else None
+    if ovr_mat is not None:
+        r_preds["ovr_max"] = np.clip(np.max(ovr_mat, axis=1), 1e-5, 1.0 - 1e-5)
+        r_preds["ovr_union"] = np.clip(1.0 - np.prod(1.0 - ovr_mat, axis=1), 1e-5, 1.0 - 1e-5)
+        ovr_norm = ovr_mat / np.clip(ovr_mat.sum(axis=1, keepdims=True), 1e-12, None)
+        f_preds["ovr_specialist"] = apply_fault_mask(ovr_norm, test_atypes, mask_map)
+
+    if sota_models is not None:
+        rmlp_r = sota_models.predict_risk(X_test)
+        if rmlp_r is not None:
+            r_preds["realmlp_prox"] = rmlp_r
+        for fam, probs in sota_models.predict_fault_by_family(X_test).items():
+            f_preds[fam] = apply_fault_mask(probs, test_atypes, mask_map)
+
     if nn_model is not None:
         # Compute causal sequences using past train history if provided
         hist_X = None
@@ -61,7 +76,16 @@ def predict_dataframe(
         f_preds["temporal_nn"] = apply_fault_mask(nn_f, test_atypes, mask_map)
 
     obs_days = compute_causal_obs_days(test_df, schema.col("asset_id"), schema.col("date"), history_df=history_df)
-    final_risk, final_faults, blended_fault_probs = postproc.transform(r_preds, f_preds, obs_days=obs_days)
+    final_risk, final_faults, blended_fault_probs = postproc.transform(
+        r_preds,
+        f_preds,
+        obs_days=obs_days,
+        ovr_risks=ovr_mat,
+        meta_df=test_df,
+        aid_col=schema.col("asset_id"),
+        date_col=schema.col("date"),
+        dsr_col=schema.col("days_since_repair"),
+    )
     row_id_col = schema.col("row_id")
     pred_df = pd.DataFrame(
         {
