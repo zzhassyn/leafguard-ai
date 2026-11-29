@@ -1,0 +1,32 @@
+# LeafGuard Predictive Maintenance — Bilingual RU/KZ Engineering Explainer & Shift Copilot (Brev A6000 bf16)
+# Full bf16 LoRA on all 7 linear projections, max_length=1536 (ZERO truncation!).
+
+base: Qwen/Qwen2.5-3B-Instruct
+task: sft
+
+data:
+  train: ./llm/data/train.jsonl
+  format: alpaca
+  val_split: 0.08
+  max_length: 1536
+
+training:
+  epochs: 3
+  lr: 2e-4
+  batch_size: 4
+  gradient_accumulation_steps: 4
+  gradient_checkpointing: true
+  quantization: none
+  lora:
+    r: 32
+    alpha: 64
+    target_modules:
+      - q_proj
+      - k_proj
+      - v_proj
+      - o_proj
+      - gate_proj
+      - up_proj
+      - down_proj
+
+output: ./llm/output/leafguard-explainer-qwen25-3b-v2

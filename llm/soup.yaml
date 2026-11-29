@@ -14,7 +14,7 @@ data:
   train: ./llm/data/train.jsonl
   format: alpaca
   val_split: 0.1
-  max_length: 1024
+  max_length: 1536
 
 training:
   epochs: 3
@@ -24,10 +24,17 @@ training:
   quantization: 4bit
   stream_layers: true    # Streams frozen decoder layers from RAM -> 4 GB GPU VRAM!
   stream_source: auto
-  stream_loss_chunk: 128 # Chunks head/loss logits to fit 4 GB RTX 3050 VRAM at max_length 1024
+  stream_loss_chunk: 128 # Chunks head/loss logits to fit 4 GB RTX 3050 VRAM
   lora:
     r: 16
     alpha: 32
-    target_modules: auto
+    target_modules:
+      - q_proj
+      - k_proj
+      - v_proj
+      - o_proj
+      - gate_proj
+      - up_proj
+      - down_proj
 
 output: ./llm/output/leafguard-explainer-qwen25-3b

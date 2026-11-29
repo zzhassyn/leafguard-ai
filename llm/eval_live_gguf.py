@@ -236,7 +236,7 @@ def main() -> int:
     parser.add_argument("--artifacts", type=Path, default=REPO_ROOT / "artifacts")
     parser.add_argument("--gguf", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "docs")
-    parser.add_argument("--max-tokens", type=int, default=380)
+    parser.add_argument("--max-tokens", type=int, default=768)
     args = parser.parse_args()
     rows = pd.read_parquet(args.artifacts / "ui_bundle.parquet")
     schema = ResolvedSchema.from_dict(json.loads((args.artifacts / "ui_schema.json").read_text(encoding="utf-8")))

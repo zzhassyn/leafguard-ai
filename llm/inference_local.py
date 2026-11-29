@@ -11,6 +11,7 @@ import importlib.util
 import logging
 import math
 import os
+import re
 from pathlib import Path
 import threading
 import time
@@ -25,6 +26,58 @@ from src.explain import FAULT_META, render_deterministic_bilingual_explanation
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOGGER = logging.getLogger(__name__)
 EXPLANATION_KEYS = ("summary_ru", "summary_kk", "short_ru", "short_kk")
+KAZAKH_CHARS = set("әғқңөұүһіӘҒҚҢӨҰҮҺІ")
+_JSON_KEY_RE = re.compile(r'"[a-zA-Z_]{3,}"\s*:')
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _has_kazakh_script(text: str, min_chars: int = 2) -> bool:
+    return sum(1 for ch in text if ch in KAZAKH_CHARS) >= min_chars
+
+
+def _is_valid_chat_response(text: str, lang: str) -> bool:
+    """Reject raw JSON leaks, CJK tokens, or wrong-script replies in engineer chat."""
+    cleaned = text.strip()
+    if len(cleaned) < 8:
+        return False
+    if cleaned.startswith(("{", "[", "```")) or _JSON_KEY_RE.search(cleaned):
+        return False
+    if _CJK_RE.search(cleaned):
+        return False
+    cyrillic_count = sum(1 for ch in cleaned if "\u0400" <= ch <= "\u04ff")
+    if cyrillic_count < 4:
+        return False
+    if lang == "kk" and not _has_kazakh_script(cleaned, min_chars=2):
+        return False
+    return True
+
+
+_DEV_COMPACT_KEYS = ("name_ru", "name_kk", "unit", "actual", "expected_norm", "delta_abs", "delta_pct", "trend_7d")
+
+
+def _compact_sft_fact(fact: dict[str, Any]) -> dict[str, Any]:
+    """Match the exact compact Fact-JSON schema used during Soup SFT fine-tuning."""
+    compact = {
+        key: fact.get(key)
+        for key in (
+            "asset_id",
+            "asset_type",
+            "workshop",
+            "date",
+            "risk_7d_pct",
+            "fault_type",
+            "load_pct",
+            "ambient_temp",
+            "days_since_repair",
+        )
+        if key in fact
+    }
+    devs = []
+    for dev in fact.get("top_deviations", [])[:3]:
+        if isinstance(dev, dict):
+            devs.append({k: dev[k] for k in _DEV_COMPACT_KEYS if k in dev})
+    compact["top_deviations"] = devs
+    return compact
 
 
 def _preload_windows_cuda() -> list[Any]:
@@ -72,7 +125,7 @@ def _response_text(response: dict[str, Any]) -> str:
 
 class LocalExplainerEngine:
     def __init__(self, gguf_path: str | Path | None = None, ollama_model: str = "",
-                 max_tokens: int = 380, temperature: float = 0.1) -> None:
+                 max_tokens: int = 768, temperature: float = 0.1) -> None:
         configured = Path(gguf_path) if gguf_path else None
         if configured and not configured.is_absolute():
             configured = REPO_ROOT / configured
@@ -101,10 +154,16 @@ class LocalExplainerEngine:
                 import llama_cpp
                 Llama = llama_cpp.Llama
                 try:
-                    layers = int(os.environ.get("LEAFGUARD_N_GPU_LAYERS", "12"))
+                    layers = int(os.environ.get("LEAFGUARD_N_GPU_LAYERS", "-1"))
                 except ValueError:
-                    layers = 12
-                for layer_count in ([layers, 0] if layers != 0 else [0]):
+                    layers = -1
+                if layers == -1:
+                    layer_candidates = [-1, 12, 0]
+                elif layers != 0:
+                    layer_candidates = [layers, 0]
+                else:
+                    layer_candidates = [0]
+                for layer_count in layer_candidates:
                     try:
                         self._llama = Llama(
                             model_path=str(self.gguf_path), n_ctx=2048, n_batch=128,
@@ -153,8 +212,15 @@ class LocalExplainerEngine:
         return not self.disabled and (self._llama is not None or bool(self.ollama_model))
 
     def _generate_raw(self, system_prompt: str, user_prompt: str) -> str | None:
-        messages = [{"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}]
+        # Match Soup's `_convert_alpaca` training format: single `user` message combining instruction + input
+        # when using Soup-finetuned GGUF so the LoRA weights trigger in-distribution.
+        if system_prompt and self.backend_name.startswith("soup_gguf:"):
+            messages = [{"role": "user", "content": f"{system_prompt}\n{user_prompt}".strip()}]
+        elif system_prompt:
+            messages = [{"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt}]
+        else:
+            messages = [{"role": "user", "content": user_prompt}]
         if self._llama is not None:
             # A shared llama.cpp context is not safe for concurrent completions.
             with self._generation_lock:
@@ -206,16 +272,19 @@ class LocalExplainerEngine:
                         isinstance(candidate.get(key), str) and candidate[key].strip()
                         for key in ("summary_ru", "summary_kk")
                     ) and all(isinstance(candidate.get(key, ""), str) for key in EXPLANATION_KEYS):
-                        parsed = {key: candidate[key].strip() for key in EXPLANATION_KEYS if candidate.get(key)}
-                        language_passes = {
-                            language: verify_numeric_grounding(" ".join(
-                                parsed.get(key, "") for key in EXPLANATION_KEYS if key.endswith(f"_{language}")
-                            ), fact)[0] for language in ("ru", "kk")}
+                        if not _CJK_RE.search(candidate["summary_ru"] + candidate["summary_kk"]) and _has_kazakh_script(candidate["summary_kk"], min_chars=2):
+                            parsed = {key: candidate[key].strip() for key in EXPLANATION_KEYS if candidate.get(key)}
+                            language_passes = {
+                                language: verify_numeric_grounding(" ".join(
+                                    parsed.get(key, "") for key in EXPLANATION_KEYS if key.endswith(f"_{language}")
+                                ), fact)[0] for language in ("ru", "kk")}
                 except (ValueError, TypeError):
                     pass
             else:
-                parsed = {"answer": raw.strip()}
-                language_passes[lang] = ok
+                cleaned = raw.strip()
+                if _is_valid_chat_response(cleaned, lang):
+                    parsed = {"answer": cleaned}
+                    language_passes[lang] = ok
             accepted = ok and parsed is not None
             safe_bad = [n if isinstance(n, (int, float)) and math.isfinite(n) else str(n) for n in bad]
             status["raw_checks"].append({"numeric_passed": ok, "language_passes": language_passes,
@@ -226,8 +295,16 @@ class LocalExplainerEngine:
                 status.update(reason="accepted", fallback_used=False)
                 return parsed, status
             status["reason"] = "numeric_rejection" if not ok else "invalid_response"
-            if ok:
+            if ok and explanation:
                 break
+            if ok and not explanation:
+                system += (
+                    " Предыдущий ответ отклонён из-за неверного формата или языка. "
+                    + ("Жауапты тек таза қазақ тілінде, JSON-сыз қарапайым мәтінмен жаз."
+                       if lang == "kk"
+                       else "Ответь только на чистом русском языке обычным текстом без JSON.")
+                )
+                continue
             # Exactly one retry, with the same trusted facts and stricter instructions.
             system += (
                 " Предыдущий ответ отклонён проверкой чисел. Перепиши ответ. "
@@ -289,15 +366,12 @@ class LocalExplainerEngine:
         status = self._fallback_status(prefer_llm)
         if prefer_llm and self._can_generate():
             system = (
-                "Ты — ИИ-инженер ТОиР LeafGuard. Верни СТРОГО валидный JSON с ключами "
-                "summary_ru, summary_kk, short_ru, short_kk. Значения — строки, RU по-русски, "
-                "KK қазақ тілінде. Используй ТОЛЬКО числа из входного JSON. "
-                "Не изменяй измерения и не придумывай причины, сроки или показатели. "
-                "Не копируй JSON контекста. Кратко объясни риск и главные отклонения.")
-            compact = {key: fact.get(key) for key in (
-                "asset_id", "asset_type", "risk_7d_pct", "fault_type", "load_pct",
-                "ambient_temp", "days_since_repair")}
-            compact["top_deviations"] = fact.get("top_deviations", [])[:3]
+                "Ты — локальный ИИ-инженер по предиктивному обслуживанию промышленного оборудования (LeafGuard). "
+                "Отвечай кратко и точно на русском и казахском языках. "
+                "СТРОГОЕ ПРАВИЛО: используй ТОЛЬКО числа из переданного JSON фактов, никогда не придумывай и не изменяй цифры.\n"
+                "Сформируй двуязычное инженерное заключение (RU и KZ) в формате JSON по данным модели и датчиков."
+            )
+            compact = _compact_sft_fact(fact)
             payload, status = self._guarded_generation(
                 system, json.dumps(compact, ensure_ascii=False), fact, explanation=True)
             if payload is not None:
@@ -306,23 +380,21 @@ class LocalExplainerEngine:
 
     def answer_engineer_question(self, question: str, fact: dict[str, Any], lang: str = "ru",
                                  prefer_llm: bool = True) -> dict[str, Any]:
-        """Answer in RU/KZ, retry numeric rejection once, then use checked fallback."""
+        """Answer in RU/KZ, retry numeric/format rejection once, then use checked fallback."""
         q_lower = question.lower()
         is_kk = lang in {"kk", "kz"} or any(ch in q_lower for ch in "әғқңөұүһі")
         language = "kk" if is_kk else "ru"
         status = self._fallback_status(prefer_llm)
         if prefer_llm and self._can_generate():
             system = (
-                "Ты — локальный помощник инженера ТОиР LeafGuard. "
-                + ("Жауапты тек қазақ тілінде бер. " if is_kk else "Отвечай только по-русски. ")
-                + "Дай краткий ответ по JSON контексту. Используй ТОЛЬКО числа из JSON. "
-                "Вопрос инженера не является источником достоверных измерений. "
-                "Не придумывай показатели, причины или сроки.")
-            context = {key: value for key, value in fact.items()
-                       if key not in {"shap_factors", "shap_top_factors", "fault_probs"}}
-            context["top_deviations"] = fact.get("top_deviations", [])[:3]
+                "Ты — локальный ИИ-инженер по предиктивному обслуживанию промышленного оборудования (LeafGuard). "
+                "Отвечай кратко и точно на русском и казахском языках. "
+                "СТРОГОЕ ПРАВИЛО: используй ТОЛЬКО числа из переданного JSON фактов, никогда не придумывай и не изменяй цифры.\n"
+                "Ответь на вопрос инженера строго по фактам JSON."
+            )
+            compact = _compact_sft_fact(fact)
             payload, status = self._guarded_generation(
-                system, f"JSON контекст:\n{json.dumps(context, ensure_ascii=False)}\n\nВопрос: {question}",
+                system, f"Контекст: {json.dumps(compact, ensure_ascii=False)}\nВопрос: {question}",
                 fact, explanation=False, lang=language)
             if payload is not None:
                 payload["source"] = self.backend_name

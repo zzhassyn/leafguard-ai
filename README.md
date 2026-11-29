@@ -69,7 +69,7 @@ Baseline — исторически записанная оценка на train
 
 ## Soup RU/KZ Fine-Tuning + Numeric Guardrail
 
-Файл `llm/output/leafguard-explainer-qwen25-3b.q4_k_m.gguf`: **1.80 GiB Q4_K_M**, база **Qwen2.5-3B-Instruct**, Soup/4-bit QLoRA/Layer Streaming; [конфигурация](llm/soup.yaml). Переданные результаты обучения: **eval token accuracy 99.99%**, **eval loss 0.002472**. Это training-eval метрики, а не factual accuracy на новых предприятиях.
+Файл `llm/output/leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf`: **1.80 GiB Q4_K_M**, база **Qwen2.5-3B-Instruct**, Soup full `bf16` LoRA (`r=32, alpha=64`) по всем 7 линейным проекциям (`q/k/v/o/gate/up/down_proj`, `59.9M` обучаемых параметров) на 2,451 двуязычных RU+KZ примерах с `max_length: 1536` (0% обрезки токенов; [локальный конфиг](llm/soup.yaml), [облачный bf16-конфиг](llm/soup_brev_a6000.yaml)).
 
 Native GGUF работает без Ollama. Официальный CUDA 12.4 Windows wheel:
 
@@ -83,12 +83,12 @@ uv pip install --python .venv\Scripts\python.exe --only-binary=:all: "https://gi
 uv pip install --python .venv\Scripts\python.exe --reinstall-package llama-cpp-python --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
 ```
 
-Windows loader может использовать уже установленные CUDA DLL из `torch/lib` только внутри процесса, без системного PATH. По умолчанию запрашиваются 12 GPU-слоёв; при Python-ошибке загрузки выполняется CPU retry. `$env:LEAFGUARD_N_GPU_LAYERS="0"` выбирает CPU; `$env:LEAFGUARD_DISABLE_LLM="1"` включает мгновенный deterministic режим для жюри. Если configured path отсутствует, ищется `llm/output/*.gguf`; без файла/библиотеки сохраняется проверенный RU/KZ fallback.
+Windows loader может использовать уже установленные CUDA DLL из `torch/lib` только внутри процесса, без системного PATH. По умолчанию запрашивается полный GPU offload (`LEAFGUARD_N_GPU_LAYERS=-1`, с автоматическим fallback `-1 → 12 → 0`). `$env:LEAFGUARD_N_GPU_LAYERS="0"` выбирает CPU; `$env:LEAFGUARD_DISABLE_LLM="1"` включает мгновенный deterministic режим для жюри. Если configured path отсутствует, ищется `llm/output/*.gguf`; без файла/библиотеки сохраняется проверенный RU/KZ fallback.
 
-Каждое возвращённое объяснение/чат проходит `llm/guardrail.py`. Неизвестное число → один stricter retry → deterministic fallback. Даты/ID не расширяют числовой допуск измерений; проверяется и fallback. `guardrail_status` содержит источник, outcome, rejected/retry/fallback сведения. Числовое совпадение с допуском и разрешёнными константами не доказывает правильность причин, единиц или рекомендаций.
+Каждое возвращённое объяснение/чат проходит `llm/guardrail.py` и проверку скрипта/формата (`_is_valid_chat_response`, защита от raw JSON и CJK-утечек, проверка казахского алфавита для `kk`). Неизвестное число → один stricter retry → deterministic fallback. Даты/ID не расширяют числовой допуск измерений; проверяется и fallback. `guardrail_status` содержит источник, outcome, rejected/retry/fallback сведения. Числовое совпадение с допуском и разрешёнными константами не доказывает правильность причин, единиц или рекомендаций.
 
 <!-- LIVE_GGUF_SUMMARY_START -->
-Live Top-10 RU/KZ evaluation (`soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf`, `gpu_offload`, 12 GPU layers, 30 calls / 40 language checks): **100.0% (40/40) returned language numeric pass**, **66.7% (28/42) raw candidate numeric pass** (60.0% first-attempt), **12 retries (40.0%)**, **9 deterministic fallbacks (30.0%)**, **0 generation errors**, median latency `26.7 s`. See [docs/llm_grounding_report.md](docs/llm_grounding_report.md) for full per-sample breakdown.
+Live Top-10 RU/KZ evaluation (`soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf`, `gpu_offload`, `n_gpu_layers=-1`, 30 calls / 40 language checks): **100.0% (40/40) returned language numeric pass**, **100.0% (30/30) raw candidate numeric pass** (100.0% first-attempt), **0 retries (0.0%)**, **0 deterministic fallbacks (0.0%)**, **0 generation errors**, median latency `12.1 s`. See [docs/llm_grounding_report.md](docs/llm_grounding_report.md) for full per-sample breakdown and anonymized native RU/KZ examples.
 <!-- LIVE_GGUF_SUMMARY_END -->
 
 ```powershell

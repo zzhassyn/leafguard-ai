@@ -303,3 +303,29 @@ def test_overflow_rejection_diagnostics_are_strict_json_serializable(monkeypatch
     assert result["guardrail_status"]["passed"] is True
     serialized = json.dumps(result, ensure_ascii=False, allow_nan=False)
     assert '"numeric_rejection"' in serialized
+
+
+def test_chat_rejects_raw_json_and_falls_back_cleanly(monkeypatch, tmp_path, fact):
+    bad_json = '{"repair_recommendation": 2, "reasoning": "Қауіп 87.4%"}'
+    engine = native_engine(monkeypatch, tmp_path, [bad_json, bad_json])
+    result = engine.answer_engineer_question("Бригада нені тексеруі керек?", fact, "kk")
+    assert result["source"] == "deterministic_grounded"
+    assert result["guardrail_status"]["attempts"] == 2
+    assert not result["answer"].lstrip().startswith("{")
+    assert "Мойынтірек" in result["answer"]
+
+
+def test_chat_rejects_wrong_language_for_kazakh_question(monkeypatch, tmp_path, fact):
+    russian_reply = "Риск 87.4%. Требуется проверка подшипника."
+    kazakh_reply = "Қауіп 87.4%. Мойынтіректі тексеру қажет."
+    engine = native_engine(monkeypatch, tmp_path, [russian_reply, kazakh_reply])
+    result = engine.answer_engineer_question("Бригада нені тексеруі керек?", fact, "kk")
+    assert result["answer"] == kazakh_reply
+    assert result["guardrail_status"]["outcome"] == "retry_passed"
+
+
+def test_chat_rejects_cjk_leak_in_explanation_and_chat(monkeypatch, tmp_path, fact):
+    engine = native_engine(monkeypatch, tmp_path, ["Риск 87.4% 轴承需要检查", "Риск 87.4% 轴承需要检查"])
+    result = engine.answer_engineer_question("Что проверить?", fact, "ru")
+    assert result["source"] == "deterministic_grounded"
+    assert "轴承" not in result["answer"]
