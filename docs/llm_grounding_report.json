@@ -1,0 +1,1142 @@
+{
+  "generated_at_utc": "2026-11-29T10:15:18.189897+00:00",
+  "evaluation_completed": true,
+  "native_exercised": true,
+  "selection": {
+    "artifact": "ui_bundle.parquet",
+    "method": "highest risk row per distinct asset",
+    "languages": [
+      "ru",
+      "kk"
+    ]
+  },
+  "scope": "Numeric grounding only; rounding tolerance and approved domain constants apply. These observations do not measure semantic correctness or guarantee future responses.",
+  "privacy": "Anonymous sample IDs, metrics and one anonymized returned-answer example; no source rows, fact JSON, prompts or raw generated candidates.",
+  "status_before": {
+    "backend_name": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+    "display_label": "Local Soup Qwen2.5-3B RU/KZ (GGUF)",
+    "model_available": true,
+    "model_file": "leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+    "numeric_guardrail": true,
+    "disabled": false,
+    "acceleration": "gpu_offload",
+    "n_gpu_layers": 12,
+    "load_error": null,
+    "response_stats": {
+      "total": 0,
+      "returned_passed": 0,
+      "llm_attempts": 0,
+      "raw_passed": 0,
+      "retries": 0,
+      "fallbacks": 0,
+      "returned_pass_rate": null
+    }
+  },
+  "status_after": {
+    "backend_name": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+    "display_label": "Local Soup Qwen2.5-3B RU/KZ (GGUF)",
+    "model_available": true,
+    "model_file": "leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+    "numeric_guardrail": true,
+    "disabled": false,
+    "acceleration": "gpu_offload",
+    "n_gpu_layers": 12,
+    "load_error": null,
+    "response_stats": {
+      "total": 30,
+      "returned_passed": 30,
+      "llm_attempts": 42,
+      "raw_passed": 28,
+      "retries": 12,
+      "fallbacks": 9,
+      "returned_pass_rate": 1.0
+    }
+  },
+  "summary": {
+    "distinct_assets": 10,
+    "response_calls": 30,
+    "returned_checks": 40,
+    "returned_passed": 40,
+    "returned_pass_rate": 1.0,
+    "raw_attempts": 42,
+    "raw_numeric_checks": 42,
+    "raw_passed": 28,
+    "raw_pass_rate": 0.666667,
+    "first_raw_checked_calls": 30,
+    "first_raw_pass_rate": 0.6,
+    "generation_errors": 0,
+    "retry_calls": 12,
+    "retry_rate": 0.4,
+    "fallback_calls": 9,
+    "fallback_rate": 0.3,
+    "latency_ms": {
+      "median": 26659.31,
+      "mean": 27083.31,
+      "max": 68913.23
+    }
+  },
+  "samples": [
+    {
+      "sample_id": "sample-01",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 68913.23,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 39238.68,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 29670.17,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 10640.18,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 10639.23,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 19234.99,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 19233.01,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-02",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 29071.21,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 29067.03,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 10049.67,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": false,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 2870.39,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 7177.81,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 28355.01,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 28353.49,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-03",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 56213.52,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 30316.36,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 25892.2,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "numeric_rejection"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 8100.03,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 8099.14,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 20255.75,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 20252.76,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-04",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 51599.12,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 27250.18,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 24342.9,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 7636.06,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 7635.13,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 26790.63,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": false
+              },
+              "accepted": false,
+              "latency_ms": 17267.06,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": false
+              },
+              "accepted": false,
+              "latency_ms": 9521.96,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "numeric_rejection"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-05",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 26716.12,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 26712.49,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 14551.66,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": false,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 2966.15,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 11584.14,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 24971.55,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 24970.59,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-06",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 57280.15,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 29947.44,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 27329.07,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 5767.87,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 5767.13,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 9442.57,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 9441.77,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-07",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 54033.42,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 26542.86,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 27486.0,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 11737.87,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": false,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 2968.22,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 8768.52,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 44572.59,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": false
+              },
+              "accepted": false,
+              "latency_ms": 16567.23,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 28004.09,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-08",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 27467.53,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 27464.13,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 14614.73,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": false,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 3206.13,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 11407.4,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 20250.62,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 20249.65,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-09",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 30580.78,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 30577.17,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 22696.18,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": false,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 10151.51,
+              "generation_error": false
+            },
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 12543.17,
+              "generation_error": false
+            }
+          ],
+          "attempts": 2,
+          "retried": true,
+          "fallback_used": false,
+          "outcome": "retry_passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 28203.57,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 28202.52,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-10",
+      "calls": [
+        {
+          "mode": "explanation",
+          "languages": [
+            "ru",
+            "kk"
+          ],
+          "latency_ms": 26635.67,
+          "source": "deterministic_grounded",
+          "returned_passed": {
+            "ru": true,
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": null
+              },
+              "accepted": false,
+              "latency_ms": 26632.87,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": true,
+          "outcome": "fallback",
+          "reason": "invalid_response"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "ru"
+          ],
+          "latency_ms": 29434.13,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "ru": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": true,
+                "kk": null
+              },
+              "accepted": true,
+              "latency_ms": 29433.02,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        },
+        {
+          "mode": "chat",
+          "languages": [
+            "kk"
+          ],
+          "latency_ms": 26682.94,
+          "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+          "returned_passed": {
+            "kk": true
+          },
+          "raw_checks": [
+            {
+              "numeric_passed": true,
+              "language_passes": {
+                "ru": null,
+                "kk": true
+              },
+              "accepted": true,
+              "latency_ms": 26681.31,
+              "generation_error": false
+            }
+          ],
+          "attempts": 1,
+          "retried": false,
+          "fallback_used": false,
+          "outcome": "passed",
+          "reason": "accepted"
+        }
+      ]
+    }
+  ],
+  "example": {
+    "sample_id": "sample-01",
+    "explanation": {
+      "ru": {
+        "text": "Высокая вероятность «Расцентровка валов» (риск 99.9%) (нагрузка 78.3%, воздух 19.7°C, 291 дн. после ремонта). Ключевые отклонения от нормы для текущей нагрузки: Вибрация на 2-й гармонике (2X): 3.35 мм/с (норма 0.24 мм/с, +3.11 мм/с / +1309.7%, за 7д +1.76 мм/с); Общая вибрация: 3.36 мм/с (норма 0.49 мм/с, +2.86 мм/с / +578.9%, за 7д +1.75 мм/с).",
+        "source": "deterministic_grounded",
+        "numeric_passed": true,
+        "fallback_used": true
+      },
+      "kk": {
+        "text": "«Біліктердің осьтен ауытқуы» ықтималдығы жоғары (қауіп 99.9%) (жүктеме 78.3%, ауа 19.7°C, жөндеуден кейін 291 күн). Ағымдағы жүктеме нормасынан негізгі ауытқулар: 2-гармоникадағы діріл (2X): 3.35 мм/с (норма 0.24 мм/с, +3.11 мм/с / +1309.7%, 7 күнде +1.76 мм/с); Жалпы діріл: 3.36 мм/с (норма 0.49 мм/с, +2.86 мм/с / +578.9%, 7 күнде +1.75 мм/с).",
+        "source": "deterministic_grounded",
+        "numeric_passed": true,
+        "fallback_used": true
+      }
+    },
+    "chat": {
+      "ru": {
+        "text": "1 и 2 сильнее всего отклонились от нормы с показателями вибрации на 2-й гармонике (2X) (3.35 мм/с / Норма 0.24 мм/с, +3.11 мм/с / +1309.7 %) и общая вибрация (3.36 мм/с / Норма 0.49 мм/с, +2.86 мм/с / +578.9 %).",
+        "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+        "numeric_passed": true,
+        "fallback_used": false
+      },
+      "kk": {
+        "text": "{\"repair_recommendation\": 2, \"reasoning\": \"Ауыз шайтатын шағымдагы тіркейіптерді тексеру ықтималыгы жоғары (99.9%) (жүктемегі 78.3%, ауандар 19.7°C). Ауыз шайтатын негізінде жүктемегінөйлік шалтудан кұттығы аралас болып, жалғыптарды ауытқу және жалғыздықтарды тексеру ықтималыгы жоғары. Жалғыптарды тексеру ықтималыгы: 99.9% (жүктемегі 78.3%, ауандар 19.7°C).\"}",
+        "source": "soup_gguf:leafguard-explainer-qwen25-3b.q4_k_m.gguf",
+        "numeric_passed": true,
+        "fallback_used": false
+      }
+    }
+  },
+  "load_latency_ms": 1621.15
+}

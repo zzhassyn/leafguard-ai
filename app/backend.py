@@ -106,6 +106,21 @@ class AppState:
 STATE = AppState()
 
 
+def _ai_backend_status() -> dict[str, Any]:
+    """Return status without loading model weights or requiring UI artifacts."""
+    explainer = STATE.explainer
+    if explainer is not None and callable(getattr(explainer, "status", None)):
+        return explainer.status()
+    return {
+        "backend_name": getattr(explainer, "backend_name", "deterministic_grounded"),
+        "display_label": "Deterministic SHAP Engine",
+        "model_available": False,
+        "model_file": None,
+        "numeric_guardrail": True,
+        "response_stats": {"total": 0, "returned_passed": 0, "returned_pass_rate": None},
+    }
+
+
 def _startup() -> None:
     STATE.load()
 
@@ -118,6 +133,16 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="LeafGuard Predictive Maintenance API", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/api/health")
+def get_health() -> dict[str, Any]:
+    artifacts_ready = STATE.ui_df is not None and not STATE.ui_df.empty and STATE.schema is not None
+    return {
+        "status": "ready" if artifacts_ready else "not_ready",
+        "artifacts_ready": artifacts_ready,
+        "ai_backend": _ai_backend_status(),
+    }
 
 
 def _row_to_fact_and_explanation(row: pd.Series, prefer_llm: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -196,6 +221,7 @@ def get_meta() -> dict[str, Any]:
         "n_rows": int(len(df)),
         "n_assets": int(df["asset_id"].nunique()),
         "llm_backend": STATE.explainer.backend_name if STATE.explainer else "deterministic_grounded",
+        "ai_backend": _ai_backend_status(),
         "cv_summary": {
             "oof_metrics": STATE.cv_summary.get("oof_metrics", {}),
             "family_metrics": STATE.cv_summary.get("family_metrics", {}),
@@ -284,6 +310,7 @@ def get_overview(
 
     return {
         "date": sel_date,
+        "ai_backend": _ai_backend_status(),
         "workshop_summary": workshop_summary,
         "risk_thresholds": {"critical": hi_thr, "elevated": med_thr},
         "kpis": {
@@ -377,6 +404,7 @@ def get_asset_detail(
     return {
         "fact": fact,
         "explanation": expl,
+        "ai_backend": _ai_backend_status(),
         "history": {
             "dates": series_dates,
             "risk_pct": risk_series,
@@ -398,7 +426,8 @@ def engineer_chat(req: ChatRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Asset/date not found")
 
     fact, _ = _row_to_fact_and_explanation(sub.iloc[0], prefer_llm=False)
-    return STATE.explainer.answer_engineer_question(req.question, fact, lang=req.lang)
+    answer = STATE.explainer.answer_engineer_question(req.question, fact, lang=req.lang)
+    return {**answer, "ai_backend": _ai_backend_status()}
 
 
 @app.get("/api/report/{asset_id}", response_class=HTMLResponse)

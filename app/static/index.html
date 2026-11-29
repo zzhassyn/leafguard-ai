@@ -83,8 +83,8 @@
             <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
               100% LOCAL AI
             </span>
-            <span id="llmBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-medium">
-              Grounded NLG
+            <span id="llmBadge" role="status" aria-live="polite" class="text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-medium">
+              AI: checking local backend…
             </span>
           </div>
           <p id="subtitleText" class="text-xs text-slate-400">
@@ -218,7 +218,7 @@
                 🤖 Инженерное пояснение (RU / KZ)
               </span>
               <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                ✓ 0% галлюцинаций • числа строго из модели и датчиков
+                ✓ Numeric Guardrail • числа сверяются с фактами
               </span>
             </div>
             <div id="explRuBox" class="text-sm text-slate-100 leading-relaxed">
@@ -406,14 +406,37 @@
       active?.focus({ preventScroll: true });
     }
 
+    function renderAiBackendStatus(status) {
+      const current = status || STATE.meta?.ai_backend || {};
+      const name = current.backend_name || STATE.meta?.llm_backend || 'deterministic_grounded';
+      const label = current.display_label || (name.startsWith('soup_gguf:')
+        ? 'Local Soup Qwen2.5-3B RU/KZ (GGUF)'
+        : name.startsWith('local_ollama:') ? 'Local Ollama RU/KZ' : 'Deterministic SHAP Engine');
+      const stats = current.response_stats || {};
+      const rate = stats.returned_pass_rate;
+      const measured = stats.total > 0 && Number.isFinite(rate);
+      const percent = measured ? (rate === 1 ? '100' : String(Math.floor(rate * 1000) / 10)) : null;
+      $('llmBadge').textContent = `AI: ${label}${measured ? ` · Guardrail ${percent}%` : ' · Numeric guardrail enabled'}`;
+      $('llmBadge').setAttribute('title', measured
+        ? `Numeric checks on ${stats.total} returned responses, including deterministic fallbacks. Numeric matching does not prove semantic correctness. Native retries: ${stats.retries || 0}; fallbacks: ${stats.fallbacks || 0}.`
+        : 'Local backend availability. No response sample measured yet; every returned response is checked.');
+    }
+
     async function init() {
       bindEvents();
       setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
       updateDateButtons();
+      try {
+        const healthResponse = await fetch('/api/health');
+        if (healthResponse.ok) renderAiBackendStatus((await healthResponse.json()).ai_backend);
+        else renderAiBackendStatus();
+      } catch (error) {
+        renderAiBackendStatus();
+      }
       const res = await fetch('/api/meta');
       if (!res.ok) throw new Error('Не удалось загрузить данные дашборда');
       STATE.meta = await res.json();
-      $('llmBadge').textContent = `LLM: ${STATE.meta.llm_backend}`;
+      renderAiBackendStatus(STATE.meta.ai_backend);
 
       const dateSel = $('dateSelect');
       STATE.meta.dates.forEach(d => {
@@ -549,6 +572,7 @@
         const overview = await res.json();
         if (request !== STATE.overviewRequest) return;
         STATE.overview = overview;
+        renderAiBackendStatus(overview.ai_backend);
         STATE.selectedDate = overview.date;
         $('dateSelect').value = overview.date;
         updateDateButtons();
@@ -687,6 +711,7 @@
         const detail = await res.json();
         if (request !== STATE.detailRequest) return;
         STATE.detail = detail;
+        renderAiBackendStatus(detail.ai_backend);
         const topDevs = detail.fact.top_deviations || [];
         const availSensors = Object.keys(detail.history.sensors || {});
         STATE.selectedSensor = (topDevs.find(deviation => availSensors.includes(deviation.role)) || {}).role || availSensors[0];
@@ -894,10 +919,14 @@
       });
       const data = await res.json();
       if (selection !== STATE.detailRequest) return;
-      const formatted = (data.answer || '').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+      renderAiBackendStatus(data.ai_backend);
+      const escapeChatHtml = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const formatted = escapeChatHtml(data.answer || '').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+      const source = escapeChatHtml(data.source || 'deterministic_grounded');
+      const groundingLabel = data.grounding_verified === true ? 'numeric grounding ✓' : 'grounding not verified';
       log.innerHTML += `
         <div class="bg-cyan-950/50 border border-cyan-800/50 rounded-lg p-2.5 text-slate-100">
-          <div class="text-[10px] text-cyan-400 mb-1">LeafGuard AI (${data.source} • grounding ✓)</div>
+          <div class="text-[10px] text-cyan-400 mb-1">LeafGuard AI (${source} • ${groundingLabel})</div>
           <div>${formatted}</div>
         </div>`;
       log.scrollTop = log.scrollHeight;

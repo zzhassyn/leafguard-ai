@@ -8,7 +8,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier, CatBoostRegressor
-from lightgbm import LGBMClassifier, LGBMRegressor, early_stopping, log_evaluation
+from lightgbm import LGBMClassifier, LGBMRegressor
 from sklearn.utils.class_weight import compute_sample_weight
 from xgboost import XGBClassifier, XGBRegressor
 
@@ -23,6 +23,8 @@ def select_snapshot_columns(columns: list[str]) -> list[str]:
         "__frac_z", "__days_z", "zmax_", "max_cusum", "sum_cusum", "instability",
         "cavitation_joint", "cavitation_drop_trend", "slope_bt_", "slope_misalignment",
         "starts_mean_", "op_hours_mean_", "est_cycle_op_hours",
+        "__excursion_ratio_", "__days_above_", "__frac_gt", "overload_vs_lube_v4", "pump_cav_vs_overload",
+        "__z_eb", "_mean7d",
     )
     snap = [c for c in columns if not any(tok in c for tok in temporal_tokens)]
     return snap if snap else columns
@@ -34,11 +36,13 @@ def build_smooth_proximity_target(
     schema: ResolvedSchema,
     sharp: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Compute smooth proximity-to-failure target AND hard-negative mask STRICTLY from train_df labels.
+    """Compute partition-local proximity and hard negatives from observed episodes.
 
     - Fault days (t-7..t-1 before failure): 0.78 .. 1.00 (peaking right before failure)
     - Pre-fault ramp days (t-15..t-8 in same repair cycle): smoothly decays (hard negatives!)
     - Normal healthy days: 0.0
+    - An unresolved terminal episode has a constant known-fault target: its
+      last observed positive is not an observed failure date.
     """
     aid_col = schema.col("asset_id")
     date_col = schema.col("date")
@@ -53,7 +57,7 @@ def build_smooth_proximity_target(
             "aid": train_df[aid_col].astype(str).to_numpy(),
             "dt": pd.to_datetime(train_df[date_col]).to_numpy(),
             "y": np.asarray(y_train_str, dtype=object),
-            "dsr": pd.to_numeric(train_df[dsr_col], errors="coerce").fillna(999).to_numpy(dtype=np.float32)
+            "dsr": pd.to_numeric(train_df[dsr_col], errors="coerce").to_numpy(dtype=np.float32)
             if dsr_col and dsr_col in train_df.columns
             else np.full(n, 999.0, dtype=np.float32),
             "orig": np.arange(n),
@@ -63,24 +67,33 @@ def build_smooth_proximity_target(
     for _, grp in work.groupby("aid", sort=False):
         y = grp["y"].to_numpy()
         dsr = grp["dsr"].to_numpy()
+        dates = grp["dt"].to_numpy(dtype="datetime64[D]")
         orig = grp["orig"].to_numpy()
         m = len(y)
+        next_day = np.zeros(m, dtype=bool)
+        next_day[1:] = np.diff(dates) == np.timedelta64(1, "D")
+        repaired = np.zeros(m, dtype=bool)
+        repaired[1:] = dsr[1:] < dsr[:-1]
+        contiguous_cycle = next_day & ~repaired
         i = 0
         while i < m:
             if y[i] != healthy:
-                j = i
-                while j < m and y[j] != healthy:
+                j = i + 1
+                while j < m and y[j] != healthy and contiguous_cycle[j]:
                     j += 1
                 ep_end = j - 1
+                confirmed_end = j < m and next_day[j] and (y[j] == healthy or repaired[j])
                 for k in range(i, ep_end + 1):
                     d = ep_end - k
-                    val = (0.82 + 0.18 * (1.0 - min(d, 6) / 6.0)) if sharp else (0.74 + 0.26 * (1.0 - min(d, 6) / 6.0))
+                    val = 0.82 if sharp else 0.74
+                    if confirmed_end:
+                        val = (0.82 + 0.18 * (1.0 - min(d, 6) / 6.0)) if sharp else (0.74 + 0.26 * (1.0 - min(d, 6) / 6.0))
                     prox[orig[k]] = max(prox[orig[k]], np.float32(val))
                 for back in range(1, 10):
                     pos = i - back
                     if pos < 0:
                         break
-                    if dsr[pos] > dsr[pos + 1]:
+                    if not contiguous_cycle[pos + 1] or y[pos] != healthy:
                         break
                     if back <= 6:
                         hard_neg[orig[pos]] = True
@@ -148,6 +161,7 @@ class GBDTFoldModels:
     fault_classes: list[str] = field(default_factory=list)
     all_classes: list[str] = field(default_factory=list)
     snapshot_columns: list[str] = field(default_factory=list)
+    ovr_fault_asset_types: dict[str, list[str]] = field(default_factory=dict)
 
     def predict_risk_by_family(self, X: pd.DataFrame) -> dict[str, np.ndarray]:
         preds: dict[str, np.ndarray] = {}
@@ -155,7 +169,7 @@ class GBDTFoldModels:
         for fam, models in self.risk_models.items():
             X_in = X_snap if fam.startswith("snap_") else X
             p_list = [
-                m.predict_proba(X_in)[:, 1] if hasattr(m, "predict_proba") else np.clip(m.predict(X_in), 1e-5, 1.0 - 1e-5)
+                _align_proba(m, m.predict_proba(X_in), 2)[:, 1] if hasattr(m, "predict_proba") else np.clip(m.predict(X_in), 1e-5, 1.0 - 1e-5)
                 for m in models
             ]
             preds[fam] = np.mean(p_list, axis=0)
@@ -176,7 +190,11 @@ class GBDTFoldModels:
         for j, cname in enumerate(self.fault_classes):
             m = self.ovr_fault_models.get(cname)
             if m is not None:
-                out[:, j] = np.clip(m.predict(X), 1e-5, 1.0 - 1e-5)
+                models = m if isinstance(m, (list, tuple)) else [m]
+                out[:, j] = np.clip(np.mean([model.predict(X) for model in models], axis=0), 1e-5, 1.0 - 1e-5)
+                valid_types = getattr(self, "ovr_fault_asset_types", {}).get(cname)
+                if valid_types:
+                    out[~np.isin(np.asarray(asset_types, dtype=str), valid_types), j] = 1e-5
         if mask_map:
             atypes = np.asarray(asset_types, dtype=str)
             for atype, m_vec in mask_map.items():
@@ -217,6 +235,54 @@ def _align_proba(model: Any, proba: np.ndarray, n_classes: int) -> np.ndarray:
     return out
 
 
+def _family_params(cfg: dict[str, Any], family: str, head: str) -> dict[str, Any]:
+    """Merge train-selected overrides, then optional head-specific overrides."""
+    models = cfg.get("models", {})
+    params: dict[str, Any] = {}
+    for source in (models.get(family, {}), models.get(f"{family}_params", {})):
+        if isinstance(source, dict):
+            params.update(source.get("params", {}))
+            params.update({key: value for key, value in source.items() if key != "params"})
+    params.update(models.get("head_params", {}).get(head, {}))
+    # Fixed budgets give honest outer OOF. No held-fold labels enter tree selection.
+    for key in ("early_stopping_rounds", "callbacks", "od_type", "od_wait", "use_best_model"):
+        params.pop(key, None)
+    return params
+
+
+def _fit_gbdt_estimator(factory: Any, params: dict[str, Any], X: pd.DataFrame,
+                        y: np.ndarray, family: str, sample_weight: np.ndarray | None = None) -> Any:
+    """Fit a fresh estimator, retrying only unavailable CUDA hardware on CPU."""
+    params = dict(params)
+    gpu = (family == "catboost" and str(params.get("task_type", "CPU")).upper() == "GPU") or (
+        family == "xgb" and str(params.get("device", "cpu")).startswith(("cuda", "gpu")))
+    cpu_params = dict(params)
+    if family == "catboost" and gpu:
+        # rsm is GPU-supported only for pairwise ranking, not these objectives.
+        params.pop("rsm", None)
+        params.pop("colsample_bylevel", None)
+        cpu_params["task_type"] = "CPU"
+        for key in ("devices", "gpu_ram_part", "pinned_memory_size", "gpu_cat_features_storage"):
+            cpu_params.pop(key, None)
+    elif family == "xgb" and gpu:
+        cpu_params.update(device="cpu", tree_method="hist")
+    fit_params = {"sample_weight": sample_weight} if sample_weight is not None else {}
+    if family in ("catboost", "xgb"):
+        fit_params["verbose"] = False
+    try:
+        model = factory(**params)
+        model.fit(X, y, **fit_params)
+        return model
+    except Exception as exc:
+        hardware_terms = ("cuda", "gpu", "driver", "cublas", "nccl", "not compiled with")
+        if not gpu or not any(term in str(exc).lower() for term in hardware_terms):
+            raise
+        warnings.warn(f"{family} GPU unavailable; retrying on CPU: {exc}", RuntimeWarning)
+        model = factory(**cpu_params)
+        model.fit(X, y, **fit_params)
+        return model
+
+
 def fit_gbdt_fold(
     X_train: pd.DataFrame,
     y_train_str: np.ndarray,
@@ -226,415 +292,181 @@ def fit_gbdt_fold(
     cfg: dict[str, Any],
     train_df_meta: pd.DataFrame | None = None,
 ) -> GBDTFoldModels:
+    """Fit seed bags from this training partition; outer validation is prediction-only.
+
+    Family overrides may be supplied as models.lgbm_params/catboost_params/xgb_params
+    (the tuning output format), models.<family>, or models.head_params.<head>.
+    """
     m_cfg = cfg.get("models", {})
-    seeds = list(m_cfg.get("gbdt_seeds", [42]))
-    fault_classes = schema.fault_classes
-    all_classes = [schema.healthy_label] + fault_classes
-    fault_to_idx = {c: i for i, c in enumerate(fault_classes)}
-    all_to_idx = {c: i for i, c in enumerate(all_classes)}
-
-    y_tr_bin = (y_train_str != schema.healthy_label).astype(int)
-    y_va_bin = (y_val_str != schema.healthy_label).astype(int) if y_val_str is not None else None
-
-    bundle = GBDTFoldModels(
-        fault_classes=fault_classes,
-        all_classes=all_classes,
-        snapshot_columns=select_snapshot_columns(list(X_train.columns)),
-    )
-
-    # ---------- STAGE 1: BINARY RISK MODELS (AP-optimized) ----------
-    pos_rate = max(1e-4, float(y_tr_bin.mean()))
-    # Moderate pos weighting boosts ranking of rare positives without distorting calibration too severely
+    seed_values = m_cfg.get("gbdt_seeds", m_cfg.get("seeds", cfg.get("seeds", [cfg.get("seed", 42)])))
+    if isinstance(seed_values, (int, np.integer)):
+        seed_values = [seed_values]
+    seeds = list(dict.fromkeys(int(s) for s in seed_values))
+    if not seeds:
+        seeds = [int(cfg.get("seed", 42))]
+    y_train_str = np.asarray(y_train_str, dtype=str)
+    faults = schema.fault_classes
+    all_classes = [schema.healthy_label] + faults
+    binary = (y_train_str != schema.healthy_label).astype(int)
+    pos_rate = max(1e-4, float(binary.mean()))
     spw = min(20.0, float(np.sqrt((1.0 - pos_rate) / pos_rate)))
+    bundle = GBDTFoldModels(fault_classes=faults, all_classes=all_classes,
+                            snapshot_columns=select_snapshot_columns(list(X_train.columns)))
 
-    if m_cfg.get("use_lgbm", True):
-        bundle.risk_models["lgbm"] = []
-        for s in seeds:
-            model = LGBMClassifier(
-                n_estimators=1200,
-                learning_rate=0.03,
-                num_leaves=31,
-                max_depth=6,
-                min_child_samples=45,
-                subsample=0.8,
-                subsample_freq=1,
-                colsample_bytree=0.65,
-                reg_alpha=1.0,
-                reg_lambda=5.0,
-                scale_pos_weight=spw,
-                random_state=s,
-                n_jobs=-1,
-                verbose=-1,
-            )
-            if X_val is not None and y_va_bin is not None:
-                model.fit(
-                    X_train,
-                    y_tr_bin,
-                    eval_set=[(X_val, y_va_bin)],
-                    eval_metric="average_precision",
-                    callbacks=[early_stopping(80, verbose=False), log_evaluation(0)],
-                )
-            else:
-                model.set_params(n_estimators=450)
-                model.fit(X_train, y_tr_bin)
-            bundle.risk_models["lgbm"].append(model)
+    lgb_base = dict(learning_rate=.03, num_leaves=31, max_depth=6, min_child_samples=35,
+                    subsample=.8, subsample_freq=1, colsample_bytree=.55,
+                    reg_alpha=1., reg_lambda=5., n_jobs=-1, verbose=-1)
+    cat_base = dict(learning_rate=.045, depth=6, l2_leaf_reg=8., rsm=.35,
+                   border_count=64, verbose=False, thread_count=-1, allow_writing_files=False)
+    xgb_base = dict(learning_rate=.03, max_depth=5, min_child_weight=15, subsample=.8,
+                   colsample_bytree=.55, reg_alpha=1., reg_lambda=6., tree_method="hist", n_jobs=-1)
+    if m_cfg.get("catboost_task_type"):
+        cat_base["task_type"] = m_cfg["catboost_task_type"]
+    if m_cfg.get("xgb_device"):
+        xgb_base["device"] = m_cfg["xgb_device"]
+    if m_cfg.get("use_gpu", False):
+        cat_base.setdefault("task_type", "GPU")
+        xgb_base.setdefault("device", "cuda")
 
-    if m_cfg.get("use_catboost", True):
-        bundle.risk_models["catboost"] = []
-        for s in seeds[:1]:  # CatBoost with rsm=0.35 + border_count=64: 10x faster + stronger generalization
-            model = CatBoostClassifier(
-                iterations=900 if X_val is not None else 500,
-                learning_rate=0.045,
-                depth=6,
-                l2_leaf_reg=8.0,
-                rsm=0.35,
-                border_count=64,
-                scale_pos_weight=spw,
-                eval_metric="Logloss",
-                metric_period=10,
-                random_seed=s,
-                verbose=False,
-                thread_count=-1,
-            )
-            if X_val is not None and y_va_bin is not None:
-                model.fit(X_train, y_tr_bin, eval_set=(X_val, y_va_bin), early_stopping_rounds=70, verbose=False)
-            else:
-                model.fit(X_train, y_tr_bin, verbose=False)
-            bundle.risk_models["catboost"].append(model)
-
-    if m_cfg.get("use_xgb", True):
-        bundle.risk_models["xgb"] = []
-        for s in seeds:
-            model = XGBClassifier(
-                n_estimators=1200 if X_val is not None else 450,
-                learning_rate=0.03,
-                max_depth=5,
-                min_child_weight=15,
-                subsample=0.8,
-                colsample_bytree=0.65,
-                reg_alpha=1.0,
-                reg_lambda=6.0,
-                scale_pos_weight=spw,
-                tree_method="hist",
-                eval_metric="aucpr",
-                early_stopping_rounds=80 if X_val is not None else None,
-                random_state=s,
-                n_jobs=-1,
-            )
-            if X_val is not None and y_va_bin is not None:
-                model.fit(X_train, y_tr_bin, eval_set=[(X_val, y_va_bin)], verbose=False)
-            else:
-                model.fit(X_train, y_tr_bin, verbose=False)
-            bundle.risk_models["xgb"].append(model)
-
-    # ---------- STAGE 1B: SMOOTH PROXIMITY REGRESSORS + HARD-NEG BINARY + COLD-START SNAPSHOT MODELS ----------
-    if train_df_meta is not None and len(train_df_meta) == len(X_train):
-        y_prox_smooth, hard_neg_mask = build_smooth_proximity_target(train_df_meta, y_train_str, schema, sharp=False)
-        y_prox_sharp, _ = build_smooth_proximity_target(train_df_meta, y_train_str, schema, sharp=True)
-        X_snap_tr = X_train[bundle.snapshot_columns]
-        X_snap_va = X_val[bundle.snapshot_columns] if X_val is not None else None
-
-        if float(y_prox_smooth.max()) > 0.0:
-            # 1) Hard-negative-aware calibrated binary LGBM (specifically pushes down t-8..t-12 FPs!)
-            if m_cfg.get("use_lgbm", True):
-                sw_hn = np.where(hard_neg_mask & (y_tr_bin == 0), 2.5, 1.0)
-                hn_model = LGBMClassifier(
-                    n_estimators=1000 if X_val is not None else 450,
-                    learning_rate=0.03,
-                    num_leaves=31,
-                    max_depth=6,
-                    min_child_samples=40,
-                    subsample=0.8,
-                    subsample_freq=1,
-                    colsample_bytree=0.55,
-                    reg_alpha=1.0,
-                    reg_lambda=5.0,
-                    scale_pos_weight=1.0,  # True calibrated logloss for crisp top-tail AP!
-                    random_state=seeds[0] + 31,
-                    n_jobs=-1,
-                    verbose=-1,
-                )
-                if X_val is not None and y_va_bin is not None:
-                    hn_model.fit(
-                        X_train,
-                        y_tr_bin,
-                        sample_weight=sw_hn,
-                        eval_set=[(X_val, y_va_bin)],
-                        eval_metric="average_precision",
-                        callbacks=[early_stopping(70, verbose=False), log_evaluation(0)],
-                    )
+    def train_bag(family: str, head: str, y: np.ndarray, *, classifier: bool = False,
+                  X: pd.DataFrame | None = None, offset: int = 0,
+                  sample_weight: np.ndarray | None = None, **overrides: Any) -> list[Any]:
+        X = X_train if X is None else X
+        factories = {"lgbm": (LGBMClassifier, LGBMRegressor),
+                     "catboost": (CatBoostClassifier, CatBoostRegressor),
+                     "xgb": (XGBClassifier, XGBRegressor)}
+        base = dict({"lgbm": lgb_base, "catboost": cat_base, "xgb": xgb_base}[family])
+        base.update(overrides)
+        base.update(_family_params(cfg, family, head))
+        depths = m_cfg.get("catboost_depths", [base.get("depth", 6)]) if family == "catboost" else [None]
+        models = []
+        for seed in seeds:
+            for depth in list(dict.fromkeys(depths))[:3]:
+                params = dict(base)
+                if classifier and len(np.unique(y)) == 1:
+                    models.append(_FixedProbabilityEstimator(np.unique(y), np.ones(1)))
+                    continue
+                if family == "catboost":
+                    params.update(random_seed=seed + offset, depth=int(depth))
                 else:
-                    hn_model.fit(X_train, y_tr_bin, sample_weight=sw_hn)
-                bundle.risk_models["lgbm_hardneg"] = [hn_model]
-
-                # 2) Multi-seed & multi-sharpness LightGBM Proximity Regressors (#1 AP winner!)
-                bundle.risk_models["lgbm_prox"] = []
-                for idx_s, s in enumerate(seeds):
-                    y_p = y_prox_sharp if idx_s % 2 == 1 else y_prox_smooth
-                    reg_l = LGBMRegressor(
-                        n_estimators=600,
-                        learning_rate=0.032,
-                        num_leaves=31,
-                        max_depth=6,
-                        min_child_samples=35,
-                        subsample=0.8,
-                        subsample_freq=1,
-                        colsample_bytree=0.55,
-                        reg_alpha=1.0,
-                        reg_lambda=5.0,
-                        random_state=s + 17,
-                        n_jobs=-1,
-                        verbose=-1,
-                    )
-                    reg_l.fit(X_train, y_p)
-                    bundle.risk_models["lgbm_prox"].append(reg_l)
-
-                # 3) Cold-Start Snapshot LightGBM (zero lag/rolling dependency -> crushes Workshop_5 days 0..14!)
-                snap_l = LGBMRegressor(
-                    n_estimators=550,
-                    learning_rate=0.032,
-                    num_leaves=31,
-                    max_depth=6,
-                    min_child_samples=35,
-                    subsample=0.8,
-                    subsample_freq=1,
-                    colsample_bytree=0.75,
-                    reg_alpha=1.0,
-                    reg_lambda=5.0,
-                    random_state=seeds[0] + 53,
-                    n_jobs=-1,
-                    verbose=-1,
-                )
-                snap_l.fit(X_snap_tr, y_prox_sharp)
-                bundle.risk_models["snap_lgbm"] = [snap_l]
-
-            if m_cfg.get("use_catboost", True):
-                reg_c = CatBoostRegressor(
-                    iterations=600,
-                    learning_rate=0.045,
-                    depth=6,
-                    l2_leaf_reg=8.0,
-                    rsm=0.30,
-                    border_count=64,
-                    random_seed=seeds[0] + 17,
-                    verbose=False,
-                    thread_count=-1,
-                )
-                reg_c.fit(X_train, y_prox_smooth, verbose=False)
-                bundle.risk_models["catboost_prox"] = [reg_c]
-
-                # Cold-Start Snapshot CatBoost (symmetrical trees + zero history dependency!)
-                snap_c = CatBoostRegressor(
-                    iterations=550,
-                    learning_rate=0.045,
-                    depth=6,
-                    l2_leaf_reg=8.0,
-                    rsm=0.50,
-                    border_count=64,
-                    random_seed=seeds[0] + 53,
-                    verbose=False,
-                    thread_count=-1,
-                )
-                snap_c.fit(X_snap_tr, y_prox_sharp, verbose=False)
-                bundle.risk_models["snap_catboost"] = [snap_c]
-
-            if m_cfg.get("use_xgb", True):
-                reg_x = XGBRegressor(
-                    n_estimators=550,
-                    learning_rate=0.032,
-                    max_depth=5,
-                    min_child_weight=15,
-                    subsample=0.8,
-                    colsample_bytree=0.55,
-                    reg_alpha=1.0,
-                    reg_lambda=6.0,
-                    tree_method="hist",
-                    random_state=seeds[0] + 17,
-                    n_jobs=-1,
-                )
-                reg_x.fit(X_train, y_prox_sharp, verbose=False)
-                bundle.risk_models["xgb_prox"] = [reg_x]
-
-            # 4) Per-Fault One-vs-Rest Specialist Risk Heads!
-            # Each fault mechanism (especially quiet overload, cavitation, lubrication_loss) gets
-            # its OWN dedicated regressor trained strictly on compatible asset_types!
-            if m_cfg.get("use_lgbm", True):
-                atype_col = schema.col("asset_type")
-                tr_atypes = (
-                    train_df_meta[atype_col].astype(str).to_numpy()
-                    if atype_col and atype_col in train_df_meta.columns
-                    else np.full(len(train_df_meta), "all")
-                )
-                for c_idx, cname in enumerate(fault_classes):
-                    # Binary label string keeping ONLY class `cname` vs healthy
-                    y_c_str = np.where(y_train_str == cname, cname, schema.healthy_label)
-                    n_pos_c = int((y_c_str == cname).sum())
-                    if n_pos_c < 8:
+                    params["random_state"] = seed + offset
+                if family == "xgb":
+                    params["tree_method"] = "hist"
+                    if classifier:
+                        unique = np.unique(y)
+                        # XGB requires contiguous local labels, while bundles expose
+                        # the original global class indices for probability alignment.
+                        encoded = np.searchsorted(unique, y)
+                        if len(unique) < 2:
+                            continue
+                        model = _fit_gbdt_estimator(factories[family][0], params, X, encoded, family, sample_weight)
+                        model = _ClassAlignedEstimator(model, unique)
+                        models.append(model)
                         continue
-                    y_prox_c, _ = build_smooth_proximity_target(train_df_meta, y_c_str, schema, sharp=True)
-                    # Restrict training rows strictly to asset_types where this fault physically exists!
-                    valid_types = set(tr_atypes[y_c_str == cname].tolist())
-                    type_mask = np.isin(tr_atypes, list(valid_types))
-                    if int(type_mask.sum()) < 50:
-                        type_mask = np.ones(len(X_train), dtype=bool)
-                    ovr_m = LGBMRegressor(
-                        n_estimators=420,
-                        learning_rate=0.032,
-                        num_leaves=23,
-                        max_depth=5,
-                        min_child_samples=25,
-                        subsample=0.8,
-                        subsample_freq=1,
-                        colsample_bytree=0.50,
-                        reg_alpha=1.0,
-                        reg_lambda=5.0,
-                        random_state=seeds[0] + 100 + c_idx,
-                        n_jobs=-1,
-                        verbose=-1,
-                    )
-                    ovr_m.fit(X_train.iloc[type_mask], y_prox_c[type_mask])
-                    bundle.ovr_fault_models[cname] = ovr_m
+                models.append(_fit_gbdt_estimator(factories[family][0 if classifier else 1], params, X, y, family, sample_weight))
+        return models
 
-    # ---------- STAGE 2A: CONDITIONAL 7-CLASS FAULT CLASSIFIER (trained on fault rows!) ----------
-    tr_fmask = y_tr_bin == 1
-    X_tr_f = X_train.iloc[tr_fmask]
-    y_tr_f = np.array([fault_to_idx[c] for c in y_train_str[tr_fmask]], dtype=int)
-    seen_tr_classes = set(np.unique(y_tr_f).tolist())
-    sw_tr_f = compute_sample_weight("balanced", y_tr_f)
-
-    has_val_faults = X_val is not None and y_va_bin is not None and int(y_va_bin.sum()) >= 5
-    if has_val_faults:
-        va_fmask = y_va_bin == 1
-        X_va_f_all = X_val.iloc[va_fmask]
-        y_va_f_all = np.array([fault_to_idx[c] for c in y_val_str[va_fmask]], dtype=int)
-        # Guard: only pass val fault rows whose classes were observed in train_fold!
-        valid_va = np.isin(y_va_f_all, list(seen_tr_classes))
-        if int(valid_va.sum()) >= 5 and len(seen_tr_classes) == len(fault_classes):
-            X_va_f = X_va_f_all.iloc[valid_va]
-            y_va_f = y_va_f_all[valid_va]
-        else:
-            has_val_faults = False
-            X_va_f, y_va_f = None, None
-    else:
-        X_va_f, y_va_f = None, None
-
-    n_fault_c = len(fault_classes)
-    if len(X_tr_f) >= n_fault_c:
-        if m_cfg.get("use_lgbm", True):
-            bundle.fault_cond_models["lgbm"] = []
-            for s in seeds:
-                model = LGBMClassifier(
-                    objective="multiclass",
-                    num_class=n_fault_c,
-                    n_estimators=700 if has_val_faults else 300,
-                    learning_rate=0.035,
-                    num_leaves=15,
-                    max_depth=5,
-                    min_child_samples=5,
-                    subsample=0.8,
-                    subsample_freq=1,
-                    colsample_bytree=0.55,
-                    reg_alpha=0.5,
-                    reg_lambda=3.0,
-                    random_state=s,
-                    n_jobs=-1,
-                    verbose=-1,
-                )
-                if has_val_faults:
-                    model.fit(
-                        X_tr_f,
-                        y_tr_f,
-                        sample_weight=sw_tr_f,
-                        eval_set=[(X_va_f, y_va_f)],
-                        callbacks=[early_stopping(60, verbose=False), log_evaluation(0)],
-                    )
-                else:
-                    model.fit(X_tr_f, y_tr_f, sample_weight=sw_tr_f)
-                bundle.fault_cond_models["lgbm"].append(model)
-
-        if m_cfg.get("use_catboost", True):
-            bundle.fault_cond_models["catboost"] = []
-            model = CatBoostClassifier(
-                loss_function="MultiClass",
-                iterations=600 if has_val_faults else 350,
-                learning_rate=0.05,
-                depth=5,
-                l2_leaf_reg=5.0,
-                rsm=0.35,
-                border_count=64,
-                metric_period=10,
-                auto_class_weights="Balanced",
-                random_seed=seeds[0],
-                verbose=False,
-                thread_count=-1,
-            )
-            if has_val_faults:
-                model.fit(X_tr_f, y_tr_f, eval_set=(X_va_f, y_va_f), early_stopping_rounds=70, verbose=False)
-            else:
-                model.fit(X_tr_f, y_tr_f, verbose=False)
-            bundle.fault_cond_models["catboost"].append(model)
-
-        if m_cfg.get("use_xgb", True):
-            bundle.fault_cond_models["xgb"] = []
-            model = XGBClassifier(
-                objective="multi:softprob",
-                num_class=n_fault_c,
-                n_estimators=800 if has_val_faults else 300,
-                learning_rate=0.03,
-                max_depth=4,
-                min_child_weight=5,
-                subsample=0.8,
-                colsample_bytree=0.6,
-                reg_alpha=1.0,
-                reg_lambda=5.0,
-                tree_method="hist",
-                eval_metric="mlogloss",
-                early_stopping_rounds=60 if has_val_faults else None,
-                random_state=seeds[0],
-                n_jobs=-1,
-            )
-            if has_val_faults:
-                model.fit(X_tr_f, y_tr_f, sample_weight=sw_tr_f, eval_set=[(X_va_f, y_va_f)], verbose=False)
-            else:
-                model.fit(X_tr_f, y_tr_f, sample_weight=sw_tr_f, verbose=False)
-            bundle.fault_cond_models["xgb"].append(model)
-
-    # ---------- STAGE 2B: JOINT 8-CLASS MODEL (regularizes fault boundaries vs healthy noise) ----------
+    # Binary risk uses fixed CPU-comparable budgets for every seed.
     if m_cfg.get("use_lgbm", True):
-        y_tr_all = np.array([all_to_idx[c] for c in y_train_str], dtype=int)
-        # Keep all fault rows + moderate healthy weight
-        sw_all = np.where(y_tr_all == 0, 1.0, 12.0)
-        model_j = LGBMClassifier(
-            objective="multiclass",
-            num_class=len(all_classes),
-            n_estimators=500 if X_val is not None else 300,
-            learning_rate=0.045,
-            num_leaves=23,
-            max_depth=5,
-            max_bin=127,
-            min_child_samples=35,
-            subsample=0.8,
-            subsample_freq=1,
-            colsample_bytree=0.45,
-            reg_alpha=1.0,
-            reg_lambda=5.0,
-            random_state=seeds[0],
-            n_jobs=-1,
-            verbose=-1,
-        )
-        seen_all_tr = set(np.unique(y_tr_all).tolist())
-        if X_val is not None and y_val_str is not None and len(seen_all_tr) == len(all_classes):
-            y_va_all = np.array([all_to_idx[c] for c in y_val_str], dtype=int)
-            model_j.fit(
-                X_train,
-                y_tr_all,
-                sample_weight=sw_all,
-                eval_set=[(X_val, y_va_all)],
-                callbacks=[early_stopping(60, verbose=False), log_evaluation(0)],
-            )
-        else:
-            model_j.set_params(n_estimators=260)
-            model_j.fit(X_train, y_tr_all, sample_weight=sw_all)
-        bundle.fault_joint_models["lgbm_joint"] = [model_j]
+        bundle.risk_models["lgbm"] = train_bag("lgbm", "lgbm", binary, classifier=True,
+            n_estimators=450, min_child_samples=45, colsample_bytree=.65, scale_pos_weight=spw)
+    if m_cfg.get("use_catboost", True):
+        bundle.risk_models["catboost"] = train_bag("catboost", "catboost", binary, classifier=True,
+            iterations=500, scale_pos_weight=spw, eval_metric="Logloss")
+    if m_cfg.get("use_xgb", True):
+        bundle.risk_models["xgb"] = train_bag("xgb", "xgb", binary, classifier=True,
+            n_estimators=450, colsample_bytree=.65, scale_pos_weight=spw, eval_metric="aucpr")
 
+    if train_df_meta is not None and len(train_df_meta) == len(X_train):
+        smooth, hard_neg = build_smooth_proximity_target(train_df_meta, y_train_str, schema)
+        sharp, _ = build_smooth_proximity_target(train_df_meta, y_train_str, schema, sharp=True)
+        if float(smooth.max()) > 0.:
+            if m_cfg.get("use_lgbm", True):
+                if len(np.unique(binary)) > 1:
+                    bundle.risk_models["lgbm_hardneg"] = train_bag("lgbm", "lgbm_hardneg", binary,
+                        classifier=True, offset=31, n_estimators=450, min_child_samples=40,
+                        scale_pos_weight=1., sample_weight=np.where(hard_neg & (binary == 0), 2.5, 1.))
+                bundle.risk_models["lgbm_prox"] = []
+                for target, offset in ((smooth, 17), (sharp, 19)):
+                    bundle.risk_models["lgbm_prox"].extend(train_bag("lgbm", "lgbm_prox", target,
+                        offset=offset, n_estimators=600, learning_rate=.032))
+                bundle.risk_models["snap_lgbm"] = train_bag("lgbm", "snap_lgbm", sharp,
+                    X=X_train[bundle.snapshot_columns], offset=53, n_estimators=550,
+                    learning_rate=.032, colsample_bytree=.75)
+            if m_cfg.get("use_catboost", True):
+                bundle.risk_models["catboost_prox"] = train_bag("catboost", "catboost_prox", smooth,
+                    offset=17, iterations=600, rsm=.30)
+                bundle.risk_models["snap_catboost"] = train_bag("catboost", "snap_catboost", sharp,
+                    X=X_train[bundle.snapshot_columns], offset=53, iterations=550, rsm=.50)
+            if m_cfg.get("use_xgb", True):
+                bundle.risk_models["xgb_prox"] = train_bag("xgb", "xgb_prox", sharp,
+                    offset=17, n_estimators=550, learning_rate=.032)
+            if m_cfg.get("use_lgbm", True):
+                type_col = schema.col("asset_type")
+                types = train_df_meta[type_col].astype(str).to_numpy() if type_col and type_col in train_df_meta else None
+                for index, fault in enumerate(faults):
+                    positive = y_train_str == fault
+                    if int(positive.sum()) < 8:
+                        continue
+                    target, _ = build_smooth_proximity_target(train_df_meta,
+                        np.where(positive, fault, schema.healthy_label), schema, sharp=True)
+                    valid_types = sorted(set(types[positive])) if types is not None else []
+                    mask = np.isin(types, valid_types) if types is not None else np.ones(len(X_train), dtype=bool)
+                    # Never broaden a rare physically compatible type into unrelated types.
+                    bundle.ovr_fault_models[fault] = train_bag("lgbm", f"ovr_{fault}", target[mask],
+                        X=X_train.iloc[mask], offset=100 + index, n_estimators=420,
+                        learning_rate=.032, num_leaves=23, max_depth=5,
+                        min_child_samples=25, colsample_bytree=.50)
+                    bundle.ovr_fault_asset_types[fault] = valid_types
+
+    fault_mask = binary == 1
+    fault_to_idx = {c: i for i, c in enumerate(faults)}
+    y_fault = np.array([fault_to_idx[c] for c in y_train_str[fault_mask]], dtype=int)
+    if len(y_fault):
+        weights = compute_sample_weight("balanced", y_fault)
+        if m_cfg.get("use_lgbm", True):
+            bundle.fault_cond_models["lgbm"] = train_bag("lgbm", "fault_lgbm", y_fault,
+                X=X_train.iloc[fault_mask], classifier=True, sample_weight=weights,
+                objective="multiclass", num_class=len(faults), n_estimators=300,
+                learning_rate=.035, num_leaves=15, max_depth=5, min_child_samples=5,
+                reg_alpha=.5, reg_lambda=3.)
+        if m_cfg.get("use_catboost", True):
+            bundle.fault_cond_models["catboost"] = train_bag("catboost", "fault_catboost", y_fault,
+                X=X_train.iloc[fault_mask], classifier=True, iterations=350,
+                loss_function="MultiClass", learning_rate=.05, depth=5,
+                l2_leaf_reg=5., auto_class_weights="Balanced")
+        if m_cfg.get("use_xgb", True):
+            bundle.fault_cond_models["xgb"] = train_bag("xgb", "fault_xgb", y_fault,
+                X=X_train.iloc[fault_mask], classifier=True, sample_weight=weights,
+                objective="multi:softprob", num_class=len(np.unique(y_fault)), n_estimators=300,
+                max_depth=4, min_child_weight=5, colsample_bytree=.6, reg_lambda=5., eval_metric="mlogloss")
+
+    if m_cfg.get("use_lgbm", True) and len(y_train_str):
+        all_to_idx = {c: i for i, c in enumerate(all_classes)}
+        y_all = np.array([all_to_idx[c] for c in y_train_str], dtype=int)
+        bundle.fault_joint_models["lgbm_joint"] = train_bag("lgbm", "lgbm_joint", y_all,
+            classifier=True, sample_weight=np.where(y_all == 0, 1., 12.),
+            objective="multiclass", num_class=len(all_classes), n_estimators=260,
+            learning_rate=.045, num_leaves=23, max_depth=5, max_bin=127,
+            colsample_bytree=.45)
     return bundle
+
+
+@dataclass
+class _ClassAlignedEstimator:
+    """Expose globally indexed classes for XGB models trained on local labels."""
+    model: Any
+    classes_: np.ndarray
+
+    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        return self.model.predict_proba(X)
+
+
+@dataclass
+class _FixedProbabilityEstimator:
+    """Fold-local constant classifier for a single observed training class."""
+    classes_: np.ndarray
+    probabilities: np.ndarray
+
+    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        return np.tile(self.probabilities, (len(X), 1))

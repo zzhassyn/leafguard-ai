@@ -7,6 +7,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
+import gc
 from pathlib import Path
 from typing import Any
 
@@ -25,19 +27,62 @@ from src.utils import LOGGER, ensure_dir, load_config, save_json, seed_everythin
 from src.validation import evaluate_predictions, make_temporal_unseen_folds
 
 
+def _release_memory() -> None:
+    """Free CPU and CUDA caches between heavy model families and folds."""
+    gc.collect()
+    if TORCH_AVAILABLE:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def nested_tuned_fold_config(training: pd.DataFrame, schema, base_cfg: dict, out_dir: Path, fold_id: int) -> dict:
+    """Select parameters with inner CV solely inside this outer training fold.
+
+    A global Optuna winner is useful for production, but must not be reused to
+    score the same outer folds that selected it.
+    """
+    from src.tune_optuna import prepare_folds, run_studies, select_best_parameters
+    cfg = copy.deepcopy(base_cfg)
+    tuning = cfg.get('tuning', {})
+    prepared = prepare_folds(training, schema, cfg)
+    enabled = [family for family, key in [('lgbm', 'use_lgbm'), ('catboost', 'use_catboost'), ('xgb', 'use_xgb')]
+               if cfg.get('models', {}).get(key, True)]
+    result = run_studies(prepared, schema, cfg, families=enabled,
+                         n_trials=int(tuning.get('nested_n_trials', 10)),
+                         max_rounds=int(tuning.get('max_rounds', 300)), threads=int(tuning.get('threads', 4)))
+    selected, _ = select_best_parameters(result)
+    cfg.setdefault('models', {}).update(selected)
+    result['models'] = selected
+    save_json(result, out_dir / 'nested_tuning' / f'outer_fold_{fold_id}.json')
+    return cfg
+
+
 def train_pipeline(
     data_dir: str | Path,
     cfg_path: str | Path = "configs/ml_config.yaml",
     artifacts_dir: str | Path | None = None,
     fast: bool = False,
+    optuna_best_path: str | Path | None = None,
 ) -> dict[str, Any]:
     setup_logging()
-    cfg = load_config(cfg_path)
+    cfg = load_config(cfg_path, best_params_path=optuna_best_path)
+    cv_base_cfg = load_config(cfg_path, apply_tuning_overlay=False)
+    tuned = bool(cfg.get('tuning', {}).get('loaded_best_params_path'))
     if fast:
         cfg["models"]["gbdt_seeds"] = [42]
         cfg["models"]["nn_epochs"] = 6
         cfg["models"]["realmlp_epochs"] = 8
+        cfg['models']['realmlp_seeds'] = [42]
+        cfg['models']['nn_seeds'] = [42]
+        cfg['models']['nn_architectures'] = ['tcn_gru_attention']
         cfg["validation"]["n_temporal_folds"] = 3
+        cv_base_cfg = copy.deepcopy(cfg)
+        if tuned:
+            for key in ('lgbm_params', 'catboost_params', 'xgb_params'):
+                cv_base_cfg['models'][key] = load_config(cfg_path, apply_tuning_overlay=False).get('models', {}).get(key, {})
+            cv_base_cfg.setdefault('tuning', {})['nested_n_trials'] = 1
 
     seed = int(cfg.get("seed", 42))
     seed_everything(seed)
@@ -76,6 +121,8 @@ def train_pipeline(
         seed=seed,
     )
     LOGGER.info("Built %d strictly-causal temporal+unseen folds (embargo=%dd)", len(folds), val_cfg.get("embargo_days", 7))
+    if len(folds) < 2:
+        raise ValueError('Training needs at least two temporal folds for honest meta cross-fitting.')
 
     oof_indices: list[np.ndarray] = []
     oof_unseen_flags: list[np.ndarray] = []
@@ -102,6 +149,7 @@ def train_pipeline(
         y_tr = y_all_str[fold.train_idx]
         y_va = y_all_str[fold.val_idx]
         va_atypes = atypes_all[fold.val_idx]
+        fold_cfg = nested_tuned_fold_config(tr_df, schema, cv_base_cfg, out_dir, fold.fold_id) if tuned else cfg
 
         # Fit feature engine STRICTLY on tr_df; transform va_df using tr_df strictly as past history!
         fe = CausalFeatureEngine(schema=schema, cfg=cfg)
@@ -109,7 +157,7 @@ def train_pipeline(
         X_va, _ = fe.transform(va_df, history_df=tr_df)
 
         mask_map = compute_asset_type_fault_mask(tr_df, schema)
-        gbdt_models = fit_gbdt_fold(X_tr, y_tr, X_va, y_va, schema, cfg, train_df_meta=tr_df)
+        gbdt_models = fit_gbdt_fold(X_tr, y_tr, X_va, y_va, schema, fold_cfg, train_df_meta=tr_df)
 
         r_preds = gbdt_models.predict_risk_by_family(X_va)
         f_cond = gbdt_models.predict_fault_cond_by_family(X_va)
@@ -129,15 +177,22 @@ def train_pipeline(
             ovr_norm = ovr_mat / np.clip(ovr_mat.sum(axis=1, keepdims=True), 1e-12, None)
             f_preds["ovr_specialist"] = apply_fault_mask(ovr_norm, va_atypes, mask_map)
             oof_ovr_list.append(ovr_mat)
+        del gbdt_models
+        _release_memory()
 
-        # Kaggle/GitHub SOTA Tabular Neural Network (pytabkit RealMLP-TD on RTX 3050 GPU!)
+        # Kaggle/GitHub SOTA Tabular Neural Network (pytabkit RealMLP-TD + TabICL on GPU)
         sota_models = fit_sota_tabular_fold(tr_df, X_tr, y_tr, schema, cfg, seed=seed + fold.fold_id)
         if sota_models is not None:
-            rmlp_r = sota_models.predict_risk(X_va)
-            if rmlp_r is not None:
-                r_preds["realmlp_prox"] = rmlp_r
+            if hasattr(sota_models, 'predict_risk_by_family'):
+                r_preds.update(sota_models.predict_risk_by_family(X_va))
+            else:
+                rmlp_r = sota_models.predict_risk(X_va)
+                if rmlp_r is not None:
+                    r_preds['realmlp_prox'] = rmlp_r
             for fam, probs in sota_models.predict_fault_by_family(X_va).items():
                 f_preds[fam] = apply_fault_mask(probs, va_atypes, mask_map)
+        del sota_models
+        _release_memory()
 
         # Optional PyTorch Causal Temporal NN
         if TORCH_AVAILABLE and cfg.get("models", {}).get("use_temporal_nn", True):
@@ -145,9 +200,16 @@ def train_pipeline(
                 tr_df, X_tr, y_tr, va_df, X_va, y_va, schema, cfg, seed=seed + fold.fold_id
             )
             if nn_model is not None:
-                nn_r, nn_f = nn_model.predict(va_df, X_va, schema, history_df=tr_df, history_X=X_tr)
-                r_preds["temporal_nn"] = nn_r
-                f_preds["temporal_nn"] = apply_fault_mask(nn_f, va_atypes, mask_map)
+                if hasattr(nn_model, 'predict_by_family'):
+                    for architecture, (nn_r, nn_f) in nn_model.predict_by_family(va_df, X_va, schema, history_df=tr_df, history_X=X_tr).items():
+                        r_preds['nn_' + architecture] = nn_r
+                        f_preds['nn_' + architecture] = apply_fault_mask(nn_f, va_atypes, mask_map)
+                else:
+                    nn_r, nn_f = nn_model.predict(va_df, X_va, schema, history_df=tr_df, history_X=X_tr)
+                    r_preds['temporal_nn'] = nn_r
+                    f_preds['temporal_nn'] = apply_fault_mask(nn_f, va_atypes, mask_map)
+            del nn_model
+            _release_memory()
 
         oof_indices.append(fold.val_idx)
         oof_unseen_flags.append(fold.val_is_unseen)
@@ -218,6 +280,8 @@ def train_pipeline(
         fault_classes=schema.fault_classes,
         healthy_label=schema.healthy_label,
         macro_f1_mode=val_cfg.get("macro_f1_mode", "fault_only"),
+        weight_trials=int(cfg.get('postprocess', {}).get('weight_trials', 64)),
+        optimizer_maxiter=int(cfg.get('postprocess', {}).get('optimizer_maxiter', 160)),
     )
     oof_final_risk, oof_final_faults = postproc.fit(
         y_oof_str,
@@ -270,10 +334,24 @@ def train_pipeline(
             "fault_type": oof_final_faults,
         }
     )
+    for j, cname in enumerate(schema.fault_classes):
+        oof_frame['p__' + cname] = postproc.oof_fault_probs_[:, j]
     oof_frame.to_csv(out_dir / "oof_predictions.csv", index=False)
+    np.savez_compressed(out_dir / 'oof_family_predictions.npz',
+                        **{'risk__' + k: v for k, v in oof_r_concat.items()},
+                        **{'fault__' + k: v for k, v in oof_f_concat.items()})
+    save_json({'postprocessing': 'leave_one_fold_out_all_choices',
+               'crossfit_audit': postproc.crossfit_audit_,
+               'validation': val_cfg, 'seed': seed,
+               'fault_classes': schema.fault_classes,
+               'risk_families': list(oof_r_concat), 'fault_families': list(oof_f_concat),
+               'hyperparameter_selection': 'nested_within_outer_training' if tuned else 'fixed_configuration',
+               'optuna_best_path': str(optuna_best_path) if optuna_best_path else None},
+              out_dir / 'oof_provenance.json')
     error_analysis = analyze_oof(
         oof_frame, schema.fault_classes, schema.healthy_label, val_cfg.get("macro_f1_mode", "fault_only")
     )
+    save_json(error_analysis, out_dir / 'error_analysis.json')
 
     # 3. Fit Final Production Models on 100% of train.csv (strictly zero test data!)
     LOGGER.info("Fitting final production models on 100%% of train.csv (%d rows)...", len(train_df))
@@ -281,16 +359,20 @@ def train_pipeline(
     X_full, _ = final_fe.fit_transform(train_df, seed=seed)
     final_mask_map = compute_asset_type_fault_mask(train_df, schema)
     final_gbdt = fit_gbdt_fold(X_full, y_all_str, None, None, schema, cfg, train_df_meta=train_df)
+    _release_memory()
 
     final_sota = fit_sota_tabular_fold(train_df, X_full, y_all_str, schema, cfg, seed=seed)
+    _release_memory()
 
     final_nn = None
     if TORCH_AVAILABLE and cfg.get("models", {}).get("use_temporal_nn", True):
         final_nn = fit_temporal_nn_fold(train_df, X_full, y_all_str, None, None, None, schema, cfg, seed=seed)
+        _release_memory()
 
     # Extract top feature importances from LightGBM for README & transparency
     top_features: list[dict[str, Any]] = []
-    if "lgbm" in final_gbdt.risk_models and final_gbdt.risk_models["lgbm"]:
+    if ("lgbm" in final_gbdt.risk_models and final_gbdt.risk_models["lgbm"]
+            and all(hasattr(model, 'feature_importances_') for model in final_gbdt.risk_models['lgbm'])):
         imp = np.mean([m.feature_importances_ for m in final_gbdt.risk_models["lgbm"]], axis=0)
         order = np.argsort(-imp)[:25]
         top_features = [
@@ -317,6 +399,8 @@ def train_pipeline(
         "n_features": int(len(final_fe.feature_columns)),
         "torch_used": bool(final_nn is not None),
         "realmlp_used": bool(final_sota is not None and final_sota.risk_model is not None),
+        'oof_protocol': 'leave_one_fold_out_all_postprocessing_choices',
+        'hyperparameter_selection': 'nested_within_outer_training' if tuned else 'fixed_configuration',
         "cold_snap_alpha": float(postproc.cold_snap_alpha),
         "l2_blend_weight": float(postproc.l2_blend_weight),
         "oof_metrics": oof_metrics,
@@ -347,10 +431,12 @@ if __name__ == "__main__":
     parser.add_argument("--config", default="configs/ml_config.yaml")
     parser.add_argument("--artifacts-dir", default=None)
     parser.add_argument("--fast", action="store_true", help="Faster smoke-test mode (fewer seeds/epochs)")
+    parser.add_argument('--optuna-best', help='Local best-parameter JSON; evaluates with nested fold-local search')
     args = parser.parse_args()
     train_pipeline(
         data_dir=args.data_dir,
         cfg_path=args.config,
         artifacts_dir=args.artifacts_dir,
         fast=args.fast,
+        optuna_best_path=args.optuna_best,
     )

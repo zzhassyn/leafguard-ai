@@ -40,5 +40,9 @@ def test_training_exports_labeled_oof_and_matching_summary(tmp_path, monkeypatch
     assert oof.row_id.is_unique
     assert set(oof.fold) == {0, 1}
     assert oof.is_unseen.any()
+    probability_columns = ['p__' + label for label in summary['fault_classes']]
+    assert oof[probability_columns].notna().all().all()
+    assert (output_dir / 'oof_provenance.json').exists()
+    assert (output_dir / 'error_analysis.json').exists()
     assert load_analysis(output_dir / "cv_summary.json")["metrics"] == summary["oof_metrics"]
     assert (output_dir / "model_bundle.joblib").exists()

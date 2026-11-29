@@ -105,6 +105,8 @@ COLUMN_ALIASES: dict[str, list[str]] = {
     ],
     "vib_hf": [
         "vibration_high_mm_s",
+        "vibration_hf_g",
+        "vib_hf_g",
         "vib_hf",
         "vibration_hf",
         "vib_high",
@@ -231,9 +233,15 @@ def resolve_schema(df: pd.DataFrame, cfg: dict[str, Any]) -> ResolvedSchema:
         "operating_hours",
     }
     reserved_actual = {mapping[r] for r in non_sensor_roles if r in mapping}
+    # An additional alias can coexist with the canonical ID/target column.
+    # It is still an identifier/label, never an automatically detected sensor.
+    reserved_aliases = {
+        alias for role in ("asset_id", "row_id", "target", "workshop")
+        for alias in COLUMN_ALIASES[role]
+    }
     extra_numeric: list[str] = []
     for c in cols:
-        if c in used_actual or c in reserved_actual:
+        if c in used_actual or c in reserved_actual or c.lower().strip() in reserved_aliases:
             continue
         if pd.api.types.is_numeric_dtype(df[c]):
             extra_numeric.append(c)

@@ -76,7 +76,7 @@ function overview(date = '2025-02-04') {
 const response = value => ({ ok: true, json: async () => value });
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-async function dashboard(savedTheme) {
+async function dashboard(savedTheme, options = {}) {
   const elements = new Map();
   for (const match of html.matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
     elements.set(match[2], new Element(match[1], match[0].match(/class="([^"]*)"/)?.[1] || ''));
@@ -99,7 +99,10 @@ async function dashboard(savedTheme) {
     Plotly: { newPlot: (id, data, layout) => plots.set(id, { data, layout }), purge: id => plots.delete(id) },
     fetch: async url => {
       requests.push(url);
-      if (url === '/api/meta') return response({ dates: ['2025-02-03', '2025-02-04', '2025-02-05'], default_date: '2025-02-04', workshops: ['A', 'B'], asset_types: [] });
+      if (url === '/api/health') return response({ status: options.metaFailure ? 'not_ready' : 'ready',
+        ai_backend: { backend_name: 'deterministic_grounded', display_label: 'Deterministic SHAP Engine',
+          numeric_guardrail: true, response_stats: { total: 0, returned_pass_rate: null } } });
+      if (url === '/api/meta') return options.metaFailure ? { ok: false } : response({ dates: ['2025-02-03', '2025-02-04', '2025-02-05'], default_date: '2025-02-04', workshops: ['A', 'B'], asset_types: [] });
       const parsed = new URL(url, 'http://localhost');
       if (parsed.pathname === '/api/overview') return response(overview(parsed.searchParams.get('date')));
       return response(detail(parsed.pathname.split('/').at(-1), parsed.searchParams.get('date')));
@@ -110,7 +113,7 @@ async function dashboard(savedTheme) {
   }
   await settle();
   const state = vm.runInContext('STATE', context);
-  assert.equal(elements.get('detailStatus').textContent, '', 'Dashboard initialization: ' + elements.get('detailStatus').textContent);
+  if (!options.metaFailure) assert.equal(elements.get('detailStatus').textContent, '', 'Dashboard initialization: ' + elements.get('detailStatus').textContent);
   function key(keyName, target = new Element(), extra = {}) {
     const event = { key: keyName, target, preventDefault() { this.prevented = true; }, ...extra };
     document.listeners.keydown(event);
@@ -129,6 +132,31 @@ test('theme toggle persists and updates Plotly colors; saved light theme restore
   assert.equal(app.elements.get('themeToggle').attributes['aria-pressed'], 'false');
   app.context.localStorage.setItem = () => { throw new Error('Storage blocked'); };
   assert.doesNotThrow(() => app.context.setTheme('light'));
+});
+
+test('AI badge distinguishes verified responses from an unmeasured backend', async () => {
+  const app = await dashboard();
+  app.context.renderAiBackendStatus({ backend_name: 'soup_gguf:local.gguf',
+    display_label: 'Local Soup Qwen2.5-3B RU/KZ (GGUF)', numeric_guardrail: true,
+    response_stats: { total: 0, returned_pass_rate: null } });
+  assert.match(app.elements.get('llmBadge').textContent, /AI: Local Soup/);
+  assert.doesNotMatch(app.elements.get('llmBadge').textContent, /100%/);
+  app.context.renderAiBackendStatus({ backend_name: 'soup_gguf:local.gguf',
+    display_label: 'Local Soup Qwen2.5-3B RU/KZ (GGUF)', numeric_guardrail: true,
+    response_stats: { total: 20, returned_pass_rate: 1 } });
+  assert.match(app.elements.get('llmBadge').textContent, /Guardrail 100%/);
+  app.context.renderAiBackendStatus({ backend_name: 'deterministic_grounded',
+    display_label: 'Deterministic SHAP Engine', numeric_guardrail: true,
+    response_stats: { total: 0, returned_pass_rate: null } });
+  assert.match(app.elements.get('llmBadge').textContent, /AI: Deterministic SHAP Engine/);
+  assert.doesNotMatch(app.elements.get('llmBadge').textContent, /undefined|100%/);
+});
+
+test('backend badge remains useful when ML artifacts are unavailable', async () => {
+  const app = await dashboard(undefined, { metaFailure: true });
+  assert.match(app.elements.get('llmBadge').textContent, /AI: Deterministic SHAP Engine/);
+  assert.doesNotMatch(app.elements.get('llmBadge').textContent, /checking|100%/);
+  assert.match(app.elements.get('detailStatus').textContent, /Данные.*недоступны/);
 });
 
 test('workshop tiles summarize full counts and synchronize the filter', async () => {
@@ -242,4 +270,17 @@ test('chat replies are discarded when keyboard navigation changes the selected a
   await reply;
   assert.equal(app.state.selectedAsset, 'asset_b');
   assert.equal(app.elements.get('chatLog').innerHTML, '');
+});
+
+test('engineer chat escapes generated HTML before rendering supported emphasis', async () => {
+  const app = await dashboard();
+  const defaultFetch = app.context.fetch;
+  app.context.fetch = (url, options) => url === '/api/chat'
+    ? Promise.resolve(response({ answer: '<img src=x onerror=alert(1)> **Advice**', source: '<script>bad</script>', grounding_verified: true }))
+    : defaultFetch(url, options);
+  await app.context.sendChat('What should I check?');
+  const markup = app.elements.get('chatLog').innerHTML;
+  assert.doesNotMatch(markup, /<img|<script>/);
+  assert.match(markup, /&lt;img/);
+  assert.match(markup, /<b>Advice<\/b>/);
 });

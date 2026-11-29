@@ -18,6 +18,7 @@ Predictive_Maintenance_participants/
 Predictive_Maintenance_participants.zip
 catboost_info/
 *.zip
+brev_v4_artifacts.tar.gz
 *.csv
 !configs/*.csv
 !predictions.csv

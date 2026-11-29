@@ -52,8 +52,12 @@ class CounterfactualResidualModel:
                 out[f"ctx_{col}"] = pd.to_numeric(df[col], errors="coerce").astype(float)
 
         if fit_categories:
+            if out.shape[1] == 0:
+                out["ctx_constant"] = 1.0
             self.context_feature_names = list(out.columns)
         else:
+            if "ctx_constant" in self.context_feature_names:
+                out["ctx_constant"] = 1.0
             for c in self.context_feature_names:
                 if c not in out.columns:
                     out[c] = np.nan
@@ -69,6 +73,11 @@ class CounterfactualResidualModel:
         With insufficient groups or healthy rows per split, expectations fall back to
         the final regressor and are in-sample rather than unbiased OOF estimates.
         """
+        self.models.clear()
+        self.type_residual_std.clear()
+        self.global_residual_std.clear()
+        self.asset_type_categories = []
+        self.context_feature_names = []
         target_col = self.schema.col("target")
         aid_col = self.schema.col("asset_id")
         atype_col = self.schema.col("asset_type")

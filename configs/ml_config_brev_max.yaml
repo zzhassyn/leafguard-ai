@@ -1,0 +1,66 @@
+# Resolves schema/classes/UI from the unchanged jury configuration.
+extends: ml_config.yaml
+seed: 42
+paths:
+  artifacts_dir: artifacts/v4_max
+  predictions_out: artifacts/v4_max/predictions.csv
+validation:
+  n_temporal_folds: 4
+  embargo_days: 7
+  unseen_asset_fraction: 0.20
+  macro_f1_mode: fault_only
+features:
+  rolling_windows: [3, 7, 14, 21, 35]
+  include_workshop_feature: false
+models:
+  gbdt_seeds: [42, 2026, 3407, 731, 101]
+  use_lgbm: true
+  use_catboost: true
+  use_xgb: true
+  catboost_task_type: GPU
+  catboost_depths: [6, 7, 8]
+  xgb_device: cuda
+  lgbm_params:
+    n_jobs: 16
+  catboost_params:
+    task_type: GPU
+    thread_count: 16
+  xgb_params:
+    device: cuda
+    tree_method: hist
+    n_jobs: 16
+  use_realmlp: true
+  realmlp_seeds: [42, 2026, 3407, 731, 101]
+  realmlp_epochs: 64
+  use_tabicl: true
+  tabicl_model_path: artifacts/pretrained/tabicl.ckpt
+  tabicl_n_estimators: 8
+  tabicl_batch_size: 2
+  tabicl_max_train_rows: 16000
+  tabicl_max_features: 160
+  use_tabpfn: false
+  use_temporal_nn: true
+  nn_architectures: [tcn_gru_attention, transformer, multiscale_resnet]
+  nn_seeds: [42, 2026, 3407]
+  nn_seq_len: 35
+  nn_epochs: 64
+  nn_batch_size: 512
+  nn_lr: 0.0015
+  nn_amp: true
+  nn_swa: true
+  nn_cold_start_prob: 0.25
+  nn_multi_horizon: true
+  calibrate_risk: true
+  use_l2_temporal_stacker: true
+  risk_threshold: 0.0
+postprocess:
+  weight_trials: 320
+  optimizer_maxiter: 400
+tuning:
+  best_params_path: null
+  output: artifacts/optuna_best_brev.json
+  max_rounds: 1600
+  nested_n_trials: 80
+  threads: 16
+ui:
+  risk_medium_threshold: 0.30

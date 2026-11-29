@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import optuna
 import pandas as pd
-from catboost import CatBoostClassifier
+from catboost import CatBoostClassifier, CatBoostError
 from lightgbm import LGBMClassifier, early_stopping, log_evaluation
 from sklearn.utils.class_weight import compute_sample_weight
 from threadpoolctl import threadpool_limits
@@ -79,15 +79,16 @@ def prepare_folds(train_df: pd.DataFrame, schema: ResolvedSchema, cfg: dict[str,
     return prepared
 
 
-def _suggest_params(trial: optuna.Trial, family: str) -> dict[str, Any]:
+def _suggest_params(trial: optuna.Trial, family: str, fixed_catboost_depths: bool = False) -> dict[str, Any]:
     params = {"learning_rate": trial.suggest_float("learning_rate", 0.025, 0.15, log=True)}
     if family == "catboost":
         params.update(
-            depth=trial.suggest_int("depth", 4, 7),
             l2_leaf_reg=trial.suggest_float("l2_leaf_reg", 1.0, 15.0, log=True),
             rsm=trial.suggest_float("rsm", 0.35, 0.9),
             border_count=64,
         )
+        if not fixed_catboost_depths:
+            params['depth'] = trial.suggest_int('depth', 4, 7)
     else:
         depth = trial.suggest_int("max_depth", 3, 7)
         params.update(
@@ -133,7 +134,9 @@ def _predict_probabilities(
         return probabilities
     validation_mask = np.isin(validation_labels, observed)
     local_validation_labels = np.searchsorted(observed, validation_labels[validation_mask])
-    use_validation = bool(validation_mask.any()) and (not risk_head or len(np.unique(local_validation_labels)) == 2)
+    # Outer validation labels are used only for scoring. Iteration selection
+    # from those labels would bias every reported trial's held-out prediction.
+    use_validation = False
     validation_set = (validation_features.iloc[validation_mask], local_validation_labels)
     if risk_head:
         positive_rate = float(training_labels.mean())
@@ -152,15 +155,29 @@ def _predict_probabilities(
         model.fit(training_features, local_labels, **fit_args)
     elif family == "catboost":
         loss = "Logloss" if len(observed) == 2 else "MultiClass"
+        cat_params = dict(params)
+        if str(cat_params.get('task_type', 'CPU')).upper() == 'GPU':
+            cat_params.pop('rsm', None)
         model = CatBoostClassifier(
-            **params, iterations=max_rounds, random_seed=seed, thread_count=threads,
+            **cat_params, iterations=max_rounds, random_seed=seed, thread_count=threads,
             loss_function=loss, eval_metric="PRAUC:use_weights=false" if risk_head else loss,
             allow_writing_files=False, verbose=False,
         )
         fit_args = {"sample_weight": weights}
         if use_validation:
             fit_args.update(eval_set=validation_set, early_stopping_rounds=stopping_rounds)
-        model.fit(training_features, local_labels, **fit_args)
+        try:
+            model.fit(training_features, local_labels, **fit_args)
+        except CatBoostError as error:
+            message = str(error).lower()
+            if str(cat_params.get('task_type', 'CPU')).upper() != 'GPU' or not any(t in message for t in ('cuda', 'gpu', 'driver')):
+                raise
+            LOGGER.warning('CatBoost GPU unavailable in tuning; retrying on CPU: %s', error)
+            cat_params['task_type'] = 'CPU'
+            cat_params.pop('devices', None)
+            model = CatBoostClassifier(**cat_params, iterations=max_rounds, random_seed=seed,
+                thread_count=threads, loss_function=loss, allow_writing_files=False, verbose=False)
+            model.fit(training_features, local_labels, **fit_args)
     else:
         multiclass = len(observed) > 2
         model_args = dict(
@@ -191,24 +208,28 @@ def predict_fold(
     stopping_rounds: int = 40,
     threads: int = 4,
     macro_f1_mode: str = "fault_only",
+    catboost_depths: list[int] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fit one risk and one conditional-fault model without OOF-fitted postprocessing."""
     if family not in FAMILIES:
         raise ValueError(f"Unknown family: {family}")
     risk_training = (prepared.y_train != schema.healthy_label).astype(int)
     risk_validation = (prepared.y_val != schema.healthy_label).astype(int)
-    risk = _predict_probabilities(
-        family, params, prepared.X_train, risk_training, prepared.X_val, risk_validation,
+    depth_options = catboost_depths if family == 'catboost' and catboost_depths else [None]
+    risk = np.mean([_predict_probabilities(
+        family, {**params, **({'depth': depth} if depth is not None else {})},
+        prepared.X_train, risk_training, prepared.X_val, risk_validation,
         2, True, seed, max_rounds, stopping_rounds, threads,
-    )[:, 1]
+    )[:, 1] for depth in depth_options], axis=0)
     training_faults = risk_training.astype(bool)
     label_indices = {label: index for index, label in enumerate(schema.fault_classes)}
     fault_training = np.array([label_indices[label] for label in prepared.y_train[training_faults]], dtype=int)
     fault_validation = np.array([label_indices.get(label, -1) for label in prepared.y_val], dtype=int)
-    probabilities = _predict_probabilities(
-        family, params, prepared.X_train.iloc[training_faults], fault_training, prepared.X_val, fault_validation,
+    probabilities = np.mean([_predict_probabilities(
+        family, {**params, **({'depth': depth} if depth is not None else {})},
+        prepared.X_train.iloc[training_faults], fault_training, prepared.X_val, fault_validation,
         len(schema.fault_classes), False, seed, max_rounds, stopping_rounds, threads,
-    )
+    ) for depth in depth_options], axis=0)
     probabilities = apply_fault_mask(probabilities, prepared.val_asset_types, prepared.mask_map)
     faults = np.asarray(schema.fault_classes, dtype=object)[np.argmax(probabilities, axis=1)]
     if macro_f1_mode == "all_rows":
@@ -256,11 +277,19 @@ def run_studies(
         )
 
         def objective(trial: optuna.Trial) -> tuple[float, float]:
-            params = _suggest_params(trial, family)
+            model_cfg = cfg.get('models', {})
+            depths = model_cfg.get('catboost_depths') if family == 'catboost' else None
+            params = _suggest_params(trial, family, fixed_catboost_depths=bool(depths))
+            if family == 'catboost':
+                params['task_type'] = model_cfg.get('catboost_task_type', model_cfg.get('catboost_params', {}).get('task_type', 'CPU'))
+                if str(params['task_type']).upper() == 'GPU':
+                    params.pop('rsm', None)
+            elif family == 'xgb':
+                params['device'] = model_cfg.get('xgb_device', model_cfg.get('xgb_params', {}).get('device', 'cpu'))
             risks, faults, fold_metrics = [], [], []
             for cached in prepared:
                 risk, fault = predict_fold(
-                    cached, schema, family, params, seed, max_rounds, stopping_rounds, threads, mode
+                    cached, schema, family, params, seed, max_rounds, stopping_rounds, threads, mode, depths
                 )
                 risks.append(risk)
                 faults.append(fault)
@@ -287,6 +316,19 @@ def run_studies(
     return result
 
 
+def select_best_parameters(result: dict[str, Any]) -> tuple[dict, dict]:
+    """Persist the searched round budget with each selected family configuration."""
+    models, selection = {}, {}
+    for family, study in result['families'].items():
+        best = max(study['pareto_trials'], key=lambda trial: 40 * trial['ap'] + 25 * trial['macro_f1'])
+        params = dict(best['params'])
+        params['iterations' if family == 'catboost' else 'n_estimators'] = int(result['max_rounds'])
+        models[family + '_params'] = params
+        selection[family] = {'trial': best.get('number'), 'ap': best['ap'], 'macro_f1': best['macro_f1'],
+                             'criterion': '40*AP + 25*macro_F1'}
+    return models, selection
+
+
 def tune_pipeline(
     data_dir: str | Path,
     cfg_path: str | Path = "configs/ml_config.yaml",
@@ -295,6 +337,9 @@ def tune_pipeline(
 ) -> dict[str, Any]:
     setup_logging()
     cfg = load_config(cfg_path)
+    tuning_cfg = cfg.get('tuning', {})
+    study_options.setdefault('max_rounds', int(tuning_cfg.get('max_rounds', 300)))
+    study_options.setdefault('threads', int(tuning_cfg.get('threads', 4)))
     data_dir = Path(data_dir)
     assets_path = data_dir / "assets.csv"
     assets = pd.read_csv(assets_path) if assets_path.exists() else None
@@ -306,8 +351,10 @@ def tune_pipeline(
     with threadpool_limits(limits=threads):
         prepared = prepare_folds(training, schema, cfg)
     result = run_studies(prepared, schema, cfg, **study_options)
+    result['models'], result['selection'] = select_best_parameters(result)
+    result['selection_note'] = 'Trial selection scores are search diagnostics; use fresh/nested evaluation to measure hyperparameter-selection generalization.'
     result["data_dir"] = str(data_dir)
-    destination = Path(out_path) if out_path else Path(cfg.get("paths", {}).get("artifacts_dir", "artifacts")) / "optuna_summary.json"
+    destination = Path(out_path or tuning_cfg.get('output') or Path(cfg.get('paths', {}).get('artifacts_dir', 'artifacts')) / 'optuna_summary.json')
     save_json(result, destination)
     LOGGER.info("Saved tuning results to %s", destination)
     return result
@@ -320,15 +367,16 @@ def main() -> None:
     parser.add_argument("--out")
     parser.add_argument("--families", nargs="+", choices=FAMILIES, default=list(FAMILIES))
     parser.add_argument("--n-trials", type=int, default=10, help="Trial budget per family")
-    parser.add_argument("--max-rounds", type=int, default=300)
+    parser.add_argument("--max-rounds", type=int, default=None, help='Defaults to tuning.max_rounds in the config')
     parser.add_argument("--early-stopping-rounds", type=int, default=40)
-    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--threads", type=int, default=None)
     parser.add_argument("--timeout", type=float, help="Seconds per family, excluding feature preparation; checked between trials")
     args = parser.parse_args()
     try:
+        options = {key: value for key, value in {'max_rounds': args.max_rounds, 'threads': args.threads}.items() if value is not None}
         result = tune_pipeline(
             args.data_dir, args.config, args.out, families=args.families, n_trials=args.n_trials,
-            max_rounds=args.max_rounds, stopping_rounds=args.early_stopping_rounds, threads=args.threads, timeout=args.timeout,
+            **options, stopping_rounds=args.early_stopping_rounds, timeout=args.timeout,
         )
     except (ValueError, OSError) as error:
         parser.error(str(error))

@@ -195,12 +195,16 @@ def main() -> None:
     parser.add_argument("--healthy-label")
     parser.add_argument("--macro-f1-mode", choices=["fault_only", "all_rows"])
     parser.add_argument("--top-pairs", type=int, default=10)
+    parser.add_argument('--out', help='Optional JSON report output path')
     args = parser.parse_args()
     try:
         report = load_analysis(args.summary, args.oof, args.fault_classes, args.healthy_label, args.macro_f1_mode, args.target_col, args.prediction_col)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print_analysis(report, args.top_pairs)
+    if args.out:
+        from src.utils import save_json
+        save_json(report, args.out)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from src.causal import past_history_mask, repair_cycle_ids
 from src.residuals import CounterfactualResidualModel
 from src.schema import ResolvedSchema
 
@@ -138,14 +139,7 @@ class CausalFeatureEngine:
         if history_df is not None and len(history_df) > 0:
             date_col = self.schema.col("date")
             aid_col = self.schema.col("asset_id")
-            target_assets = set(df[aid_col].unique())
-            min_target_date = pd.to_datetime(df[date_col]).min()
-
-            # Safety guard: strictly enforce history dates < target dates!
-            hist_dates = pd.to_datetime(history_df[date_col])
-            hist_sub = history_df.loc[
-                history_df[aid_col].isin(target_assets) & (hist_dates < min_target_date)
-            ].copy()
+            hist_sub = history_df.iloc[past_history_mask(df, history_df, aid_col, date_col)].copy()
 
             if len(hist_sub) > 0:
                 hist_sub["__is_target_row__"] = False
@@ -154,8 +148,9 @@ class CausalFeatureEngine:
                 df_copy["__orig_pos__"] = np.arange(len(df_copy))
                 hist_sub["__orig_pos__"] = -1
 
-                common_cols = [c for c in df_copy.columns if c in hist_sub.columns]
-                combined = pd.concat([hist_sub[common_cols], df_copy[common_cols]], ignore_index=True)
+                # Keep target-only sensors and repair metadata; absent history
+                # values remain missing instead of erasing the entire column.
+                combined = pd.concat([hist_sub, df_copy], ignore_index=True, sort=False)
                 res_comb = self.residual_model.transform(combined)
                 X_comb = self._build_features(combined, res_comb, fit_schema=False)
 
@@ -190,6 +185,7 @@ class CausalFeatureEngine:
         work["__dt__"] = pd.to_datetime(work[date_col])
         work = work.sort_values([aid_col, "__dt__", "__orig_idx__"]).reset_index(drop=True)
         res_sorted = res_df.iloc[work["__orig_idx__"].to_numpy()].reset_index(drop=True)
+        observed_residuals = res_sorted.copy()
 
         feat: dict[str, np.ndarray | pd.Series] = {}
 
@@ -218,15 +214,13 @@ class CausalFeatureEngine:
 
         # --- 2. Repair-Aware Cycle Segmentation (strictly causal, invariant to unseen observation length!) ---
         if dsr_col and dsr_col in work.columns:
-            dsr = pd.to_numeric(work[dsr_col], errors="coerce").fillna(0).to_numpy(dtype=np.float32)
+            dsr = pd.to_numeric(work[dsr_col], errors="coerce").to_numpy(dtype=np.float32, na_value=np.nan)
             feat["days_since_repair"] = dsr
             feat["log_days_since_repair"] = np.log1p(np.maximum(0.0, dsr)).astype(np.float32)
             feat["just_repaired_3d"] = (dsr <= 3).astype(np.float32)
             feat["just_repaired_7d"] = (dsr <= 7).astype(np.float32)
 
-            prev_dsr = pd.Series(dsr).groupby(work[aid_col], sort=False).shift(1).to_numpy(dtype=np.float32)
-            is_reset = np.where(np.isfinite(prev_dsr) & (dsr < prev_dsr), 1, 0)
-            cycle_id = pd.Series(is_reset).groupby(work[aid_col]).cumsum().to_numpy(dtype=np.int32)
+            cycle_id = repair_cycle_ids(work, aid_col, date_col, dsr_col)
             work["__cycle_key__"] = work[aid_col].astype(str) + "__c" + pd.Series(cycle_id).astype(str)
         else:
             dsr = None
@@ -259,7 +253,9 @@ class CausalFeatureEngine:
             res_sorted[c] = res_sorted[c].groupby(cycle_grp_key, sort=False).ffill(limit=3)
             feat[f"{c}_ffill"] = res_sorted[c].to_numpy(dtype=np.float32)
         for s in self.schema.primary_sensor_cols + self.schema.context_cols:
-            if s in work.columns and work[s].isna().any():
+            # Normalize every batch the same way. A later NaN must not decide
+            # whether an earlier nonnumeric dropout is converted/forward filled.
+            if s in work.columns:
                 work[s] = pd.to_numeric(work[s], errors="coerce").groupby(cycle_grp_key, sort=False).ffill(limit=3)
 
         # --- 3. Causal Rolling Trends, Acceleration, Volatility, CUSUM & EB Shrinkage ---
@@ -363,6 +359,11 @@ class CausalFeatureEngine:
             feat[f"{name}__slope_14d"] = slope14
             feat[f"{name}__accel_7_14"] = (slope7 - slope14).astype(np.float32)
             feat[f"{name}__accel_3_14"] = (slope3 - slope14).astype(np.float32)
+            # Relative excursion magnitude; both windows end at the current observation.
+            abs_grp = pd.Series(np.abs(vals)).groupby(work["__cycle_key__"], sort=False)
+            recent_excursion = abs_grp.rolling(3, min_periods=1).max().to_numpy(dtype=np.float32)
+            baseline = abs_grp.rolling(14, min_periods=1).mean().to_numpy(dtype=np.float32)
+            feat[f"{name}__excursion_ratio_3_14"] = recent_excursion / np.maximum(baseline, 1e-4)
             feat[f"{name}__proj_7d"] = (vals.astype(np.float32) + 7.0 * np.nan_to_num(slope7, nan=0.0)).astype(np.float32)
             feat[f"{name}__proj_quad_7d"] = (
                 vals.astype(np.float32)
@@ -376,6 +377,18 @@ class CausalFeatureEngine:
                 # Asset-personal EB z-score using strictly train-fitted sensor residual std (100% causal, zero leakage!)
                 z_np = z_series.to_numpy(dtype=np.float32)
                 sensor_key = name[4:] if name.startswith("res_") else name
+                # A dropout is not evidence of another abnormal day, even when the
+                # trend inputs are forward filled. Calendar gaps also reset the run.
+                observed_z = observed_residuals[f"z__{sensor_key}"].to_numpy(dtype=np.float64)
+                streaks = np.zeros(len(work), dtype=np.float32)
+                dates = work["__dt__"].to_numpy(dtype="datetime64[D]")
+                for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                    run = 0
+                    for pos in range(b0, b1):
+                        consecutive = pos > b0 and dates[pos] - dates[pos - 1] == np.timedelta64(1, "D")
+                        run = (run + 1 if consecutive else 1) if np.isfinite(observed_z[pos]) and observed_z[pos] > 2.0 else 0
+                        streaks[pos] = run
+                feat[f"{name}__days_above_2sigma_streak"] = streaks
                 g_std = float(self.residual_model.global_residual_std.get(sensor_key, 1.0)) if self.residual_model else 1.0
                 within_scale = max(1e-4, g_std * 0.72)
                 z_eb = (eb_dev / within_scale).astype(np.float32)
@@ -434,20 +447,30 @@ class CausalFeatureEngine:
     ) -> None:
         eps = 1e-4
 
-        def raw(role: str) -> np.ndarray | None:
+        def resolve_col(role: str) -> str | None:
             col = self.schema.col(role)
+            if col and col in work.columns:
+                return col
+            aliases = {
+                "oil_temp": ("oil_temp", "oil_temp_c", "oil_temperature_c", "oil_temperature", "gearbox_oil_temp_c", "gearbox_oil_temperature_c"),
+                "vib_hf": ("vibration_hf_g", "vibration_high_mm_s", "vib_hf", "vibration_hf"),
+            }
+            return next((c for c in aliases.get(role, ()) if c in work.columns), None)
+
+        def raw(role: str) -> np.ndarray | None:
+            col = resolve_col(role)
             if col and col in work.columns:
                 return pd.to_numeric(work[col], errors="coerce").to_numpy(dtype=np.float32)
             return None
 
         def zval(role: str) -> np.ndarray | None:
-            col = self.schema.col(role)
+            col = resolve_col(role)
             if col and f"z__{col}" in res_sorted.columns:
                 return res_sorted[f"z__{col}"].to_numpy(dtype=np.float32)
             return None
 
         def slope7(role: str) -> np.ndarray | None:
-            col = self.schema.col(role)
+            col = resolve_col(role)
             key = f"res_{col}__slope_7d" if col else None
             if key and key in feat:
                 return np.asarray(feat[key], dtype=np.float32)
@@ -629,6 +652,40 @@ class CausalFeatureEngine:
                 feat["phys__cavitation_drop_trend"] = -(s_p + s_f)
 
         # 7) Starts intensity & global anomaly severity summary across all z-scores
+        # V4 separators retain NaN for unavailable structural sensors (e.g. a gearbox
+        # has no winding), rather than inventing a normal electrical measurement.
+        nan_values = np.full(len(work), np.nan, dtype=np.float32)
+        feat["phys__overload_vs_lube_v4"] = nan_values.copy()
+        feat["phys__pump_cav_vs_overload"] = nan_values.copy()
+
+        def mean_cycle(values: np.ndarray, window: int) -> np.ndarray:
+            return pd.Series(values).groupby(work["__cycle_key__"], sort=False).rolling(window, min_periods=1).mean().to_numpy(dtype=np.float32)
+
+        sustained = None
+        if load is not None and curr is not None and nom_curr is not None:
+            ratio = curr / np.where(np.abs(nom_curr) > eps, nom_curr, np.nan)
+            high_load = np.where(np.isfinite(load), (load > 95.0).astype(np.float32), np.nan)
+            persistence3 = mean_cycle(high_load, 3)
+            persistence7 = mean_cycle(high_load, 7)
+            sustained = (mean_cycle(np.maximum(ratio - .9, 0), 3) + mean_cycle(np.maximum(ratio - .9, 0), 7)) * 2.5 + .5 * (persistence3 + persistence7)
+            oil = raw("oil_temp")
+            if bt is not None and wt is not None and oil is not None:
+                # Raw oil slopes cover aliases that were not residual-model targets.
+                oil_slope = np.full(len(work), np.nan, dtype=np.float32)
+                winding_slope = np.full(len(work), np.nan, dtype=np.float32)
+                for _, group in work.groupby("__cycle_key__", sort=False):
+                    idx = group.index.to_numpy()
+                    oil_slope[idx] = _causal_rolling_slope(oil[idx], 7)
+                    winding_slope[idx] = _causal_rolling_slope(wt[idx], 7)
+                feat["phys__overload_vs_lube_v4"] = sustained - np.maximum(bt - oil, 0) / 20.0 + (winding_slope - oil_slope) / 5.0
+        if sustained is not None and z_press is not None and z_flow is not None and z_vhf is not None and press is not None and flow is not None:
+            score = -.5 * (z_press + z_flow) + np.maximum(z_vhf, 0) - sustained
+            atype_col = self.schema.col("asset_type")
+            if atype_col and atype_col in work:
+                is_pump = work[atype_col].astype(str).str.contains("pump|насос", case=False, regex=True).to_numpy()
+                score = np.where(is_pump, score, np.nan)
+            feat["phys__pump_cav_vs_overload"] = score.astype(np.float32)
+
         if starts is not None and hours is not None:
             feat["phys__starts_rate"] = starts / (np.log1p(np.maximum(0.0, hours)) + 1.0)
 

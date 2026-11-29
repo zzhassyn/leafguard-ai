@@ -61,15 +61,18 @@ def make_temporal_unseen_folds(
     # Stratify unseen asset buckets by asset_type so EVERY fold holds out ~unseen_fraction
     # of EVERY equipment type (exact mirror of Workshop_5 in hidden test, which has 12 of each type!).
     asset_bucket: dict[str, int] = {}
+    asset_permutations: list[np.ndarray] = []
     if atype_col and atype_col in df.columns:
         asset_types = df.groupby(aid_col)[atype_col].first()
-        for _, grp in asset_types.groupby(asset_types):
+        for _, grp in asset_types.groupby(asset_types, dropna=False):
             a_ids = np.array(sorted(grp.index.tolist()))
             perm = rng.permutation(a_ids)
+            asset_permutations.append(perm)
             for idx_a, aid in enumerate(perm):
                 asset_bucket[aid] = int(idx_a % n_folds)
     else:
         perm = rng.permutation(all_assets)
+        asset_permutations.append(perm)
         asset_bucket = {aid: int(i % n_folds) for i, aid in enumerate(perm)}
 
     folds: list[TemporalFold] = []
@@ -85,19 +88,20 @@ def make_temporal_unseen_folds(
 
         # Pick ~unseen_fraction of each asset_type to hide completely from this fold's training set
         unseen_assets: set[str] = set()
-        if atype_col and atype_col in df.columns:
-            asset_types = df.groupby(aid_col)[atype_col].first()
-            for _, grp in asset_types.groupby(asset_types):
-                cands = sorted(aid for aid in grp.index if asset_bucket.get(aid) == k)
-                target_type_n = max(1, int(round(len(grp) * unseen_fraction)))
-                if len(cands) > target_type_n:
-                    cands = list(rng.choice(cands, size=target_type_n, replace=False))
-                unseen_assets.update(cands)
-        else:
-            cands = sorted(aid for aid, b in asset_bucket.items() if b == k)
-            target_n = max(1, int(round(len(all_assets) * unseen_fraction)))
+        for perm in asset_permutations:
+            target_n = max(1, int(round(len(perm) * unseen_fraction))) if unseen_fraction > 0 else 0
+            if target_n == 0:
+                continue
+            cands = sorted(aid for aid in perm if asset_bucket.get(aid) == k)
             if len(cands) > target_n:
                 cands = list(rng.choice(cands, size=target_n, replace=False))
+            elif len(cands) < target_n:
+                # Larger holdouts may overlap across folds; retain the seeded bucket
+                # and fill from a stable rotation of the same asset permutation.
+                selected = set(cands)
+                rotated = np.roll(perm, -(k * target_n))
+                additions = [aid for aid in rotated if aid not in selected]
+                cands.extend(additions[:target_n - len(cands)])
             unseen_assets.update(cands)
 
         train_mask = (dates < train_end_date) & (~df[aid_col].isin(unseen_assets))

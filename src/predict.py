@@ -40,7 +40,7 @@ def predict_dataframe(
     X_test, res_test = fe.transform(test_df, history_df=history_df)
 
     atype_col = schema.col("asset_type")
-    test_atypes = test_df[atype_col].astype(str).to_numpy() if atype_col else np.full(len(test_df), "all")
+    test_atypes = test_df[atype_col].astype(str).to_numpy() if atype_col and atype_col in test_df else np.full(len(test_df), "all")
 
     r_preds = gbdt.predict_risk_by_family(X_test)
     f_cond = gbdt.predict_fault_cond_by_family(X_test)
@@ -60,9 +60,12 @@ def predict_dataframe(
         f_preds["ovr_specialist"] = apply_fault_mask(ovr_norm, test_atypes, mask_map)
 
     if sota_models is not None:
-        rmlp_r = sota_models.predict_risk(X_test)
-        if rmlp_r is not None:
-            r_preds["realmlp_prox"] = rmlp_r
+        if hasattr(sota_models, 'predict_risk_by_family'):
+            r_preds.update(sota_models.predict_risk_by_family(X_test))
+        else:
+            rmlp_r = sota_models.predict_risk(X_test)
+            if rmlp_r is not None:
+                r_preds['realmlp_prox'] = rmlp_r
         for fam, probs in sota_models.predict_fault_by_family(X_test).items():
             f_preds[fam] = apply_fault_mask(probs, test_atypes, mask_map)
 
@@ -71,9 +74,14 @@ def predict_dataframe(
         hist_X = None
         if history_df is not None and len(history_df) > 0:
             hist_X, _ = fe.transform(history_df, history_df=None)
-        nn_r, nn_f = nn_model.predict(test_df, X_test, schema, history_df=history_df, history_X=hist_X)
-        r_preds["temporal_nn"] = nn_r
-        f_preds["temporal_nn"] = apply_fault_mask(nn_f, test_atypes, mask_map)
+        if hasattr(nn_model, 'predict_by_family'):
+            for architecture, (nn_r, nn_f) in nn_model.predict_by_family(test_df, X_test, schema, history_df=history_df, history_X=hist_X).items():
+                r_preds['nn_' + architecture] = nn_r
+                f_preds['nn_' + architecture] = apply_fault_mask(nn_f, test_atypes, mask_map)
+        else:
+            nn_r, nn_f = nn_model.predict(test_df, X_test, schema, history_df=history_df, history_X=hist_X)
+            r_preds['temporal_nn'] = nn_r
+            f_preds['temporal_nn'] = apply_fault_mask(nn_f, test_atypes, mask_map)
 
     obs_days = compute_causal_obs_days(test_df, schema.col("asset_id"), schema.col("date"), history_df=history_df)
     final_risk, final_faults, blended_fault_probs = postproc.transform(
@@ -122,6 +130,10 @@ def run_predict_pipeline(
 
     out_path = Path(predictions_out)
     pred_df.to_csv(out_path, index=False)
+    test_export = pred_df.copy()
+    for j, label in enumerate(schema.fault_classes):
+        test_export['p__' + label] = blended_fprobs[:, j]
+    test_export.to_csv(art_dir / 'test_predictions.csv', index=False)
     LOGGER.info(
         "Wrote %s (%d rows) | risk mean=%.4f, max=%.4f | fault dist=%s",
         out_path,
@@ -161,7 +173,7 @@ def _save_ui_bundle(
         {
             "row_id": pred_df["row_id"].to_numpy(),
             "asset_id": test_df[aid_col].astype(str).to_numpy(),
-            "asset_type": test_df[atype_col].astype(str).to_numpy() if atype_col else "equipment",
+            "asset_type": test_df[atype_col].astype(str).to_numpy() if atype_col and atype_col in test_df else "equipment",
             "workshop": test_df[ws_col].astype(str).to_numpy() if ws_col and ws_col in test_df.columns else "—",
             "date": pd.to_datetime(test_df[date_col]).dt.strftime("%Y-%m-%d").to_numpy(),
             "risk_7d": pred_df["risk_7d"].to_numpy(dtype=np.float32),

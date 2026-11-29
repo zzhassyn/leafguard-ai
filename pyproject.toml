@@ -33,6 +33,12 @@ dl = [
     "torch>=2.4.0",
     "pytabkit>=1.8.0",
 ]
+brev = [
+    "torch>=2.4.0",
+    "pytabkit>=1.8.0",
+    "tabicl>=2.0.0",
+    "huggingface-hub>=0.26.0",
+]
 llm = [
     "soup-cli[train]",
     "llama-cpp-python>=0.3.0",

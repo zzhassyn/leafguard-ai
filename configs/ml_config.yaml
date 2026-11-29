@@ -79,7 +79,7 @@ models:
   use_l2_temporal_stacker: true
 
 llm:
-  gguf_path: llm/output/leafguard-explainer-qwen25-3b/model-q4_k_m.gguf
+  gguf_path: llm/output/leafguard-explainer-qwen25-3b.q4_k_m.gguf
   ollama_model: ""
   max_tokens: 380
   temperature: 0.1

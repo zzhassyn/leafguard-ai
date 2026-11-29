@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import logging
 import os
 import random
@@ -37,9 +38,35 @@ def seed_everything(seed: int = 42) -> None:
         pass
 
 
-def load_config(path: str | Path = "configs/ml_config.yaml") -> dict[str, Any]:
-    with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+def load_config(path: str | Path = "configs/ml_config.yaml", best_params_path: str | Path | None = None,
+                apply_tuning_overlay: bool = True) -> dict[str, Any]:
+    """Load local YAML inheritance, with an explicit allowlisted tuning overlay."""
+    def merge(base, extra):
+        result = copy.deepcopy(base)
+        for key, value in extra.items():
+            result[key] = merge(result[key], value) if isinstance(value, dict) and isinstance(result.get(key), dict) else copy.deepcopy(value)
+        return result
+    def read(current, seen):
+        current = Path(current).resolve()
+        if current in seen:
+            raise ValueError('Configuration inheritance cycle.')
+        with current.open(encoding='utf-8') as stream:
+            cfg = yaml.safe_load(stream)
+        if not isinstance(cfg, dict):
+            raise ValueError('Configuration must be a YAML mapping.')
+        parent = cfg.pop('extends', None)
+        return merge(read(current.parent / parent, seen | {current}), cfg) if parent else cfg
+    cfg = read(path, set())
+    overlay = best_params_path or cfg.get('tuning', {}).get('best_params_path')
+    if overlay and apply_tuning_overlay:
+        with Path(overlay).open(encoding='utf-8') as stream:
+            best = json.load(stream)
+        params = best.get('models', {})
+        if not params or set(params) - {'lgbm_params', 'catboost_params', 'xgb_params'} or not all(isinstance(v, dict) for v in params.values()):
+            raise ValueError('Optuna overlay must contain only GBDT model parameter dictionaries.')
+        cfg = merge(cfg, {'models': params})
+        cfg.setdefault('tuning', {})['loaded_best_params_path'] = str(overlay)
+    return cfg
 
 
 def ensure_dir(path: str | Path) -> Path:

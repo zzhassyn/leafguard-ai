@@ -299,3 +299,246 @@ def test_invalid_cv_configuration_fails_explicitly(kwargs):
     training = validation_data()
     with pytest.raises(ValueError):
         make_temporal_unseen_folds(training, resolve_schema(training, {}), **kwargs)
+
+
+@pytest.mark.parametrize("alias", ["equipment_id", "sample_id", "label", "shop"])
+def test_duplicate_identifier_aliases_never_become_sensor_features(training_data, alias):
+    training = training_data.assign(**{alias: np.arange(len(training_data))})
+    schema = resolve_schema(training, {})
+    assert alias not in schema.primary_sensor_cols
+    engine = CausalFeatureEngine(schema, {})
+    features, _ = engine.fit_transform(training)
+    targets = training.iloc[-2:].copy()
+    expected, _ = engine.transform(targets)
+    targets[alias] = -99999
+    actual, _ = engine.transform(targets)
+    assert_frame_equal(actual, expected)
+    assert not any(alias in column for column in features)
+
+
+@pytest.mark.parametrize("identifier", ["z__equipment_id", "res__asset_id", "exp__row_id", "res__asset_id_ffill", "res_asset_id__mean_7d"])
+def test_sequence_selection_rejects_derived_identifier_channels(identifier):
+    features = pd.DataFrame({identifier: [1., 2.], "sensor": [3., 4.]})
+    assert select_sequence_columns(features) == ["sensor"]
+
+
+def test_residual_fit_without_any_operating_context(training_data):
+    training = training_data[["asset_id", "date", "bearing_temp_mean", "fault_7d"]]
+    model = CounterfactualResidualModel(resolve_schema(training, {}))
+    residuals = model.fit_transform_train(training)
+    assert "res__bearing_temp_mean" in residuals
+    assert np.isfinite(residuals.to_numpy()).all()
+    singleton = training.iloc[[-1]].drop(columns="fault_7d").assign(asset_id=999)
+    assert np.isfinite(model.transform(singleton).to_numpy()).all()
+
+
+def test_residual_refit_does_not_reuse_previous_training_partition(training_data):
+    model = CounterfactualResidualModel(resolve_schema(training_data, {}))
+    model.fit_transform_train(training_data)
+    smaller_partition = training_data.iloc[:20]
+    model.fit_transform_train(smaller_partition)
+    fresh = CounterfactualResidualModel(model.schema)
+    fresh.fit_transform_train(smaller_partition)
+    assert_frame_equal(model.transform(smaller_partition), fresh.transform(smaller_partition))
+
+
+@pytest.mark.parametrize("asset_types", [False, True])
+@pytest.mark.parametrize("fraction, expected_unseen", [(0., 0), (.5, 4), (.75, 6)])
+def test_cv_honors_requested_unseen_fraction_with_missing_metadata(asset_types, fraction, expected_unseen):
+    training = validation_data()
+    if asset_types:
+        training["asset_type"] = np.nan
+    folds = make_temporal_unseen_folds(training, resolve_schema(training, {}), n_folds=4, unseen_fraction=fraction)
+    assert folds
+    for fold in folds:
+        validation = training.iloc[fold.val_idx]
+        assert validation.loc[fold.val_is_unseen, "asset_id"].nunique() == expected_unseen
+        assert not set(validation.loc[fold.val_is_unseen, "asset_id"]) & set(training.iloc[fold.train_idx].asset_id)
+
+
+def test_cv_all_assets_unseen_has_no_viable_training_partition():
+    training = validation_data()
+    assert make_temporal_unseen_folds(training, resolve_schema(training, {}), unseen_fraction=1.) == []
+
+
+def _small_history_engine(history):
+    history = history.assign(fault_7d="healthy")
+    engine = CausalFeatureEngine(resolve_schema(history, {}), {})
+    engine.fit_transform(history)
+    return engine
+
+
+def test_unrelated_earlier_asset_does_not_truncate_another_assets_past():
+    from src.postprocess import compute_causal_obs_days
+
+    history = pd.DataFrame({"asset_id": ["a", "a"], "date": pd.to_datetime(["2025-01-01", "2025-01-02"]), "load_pct": [10., 90.]})
+    targets = pd.DataFrame({"asset_id": ["a", "b"], "date": pd.to_datetime(["2025-01-03", "2025-01-02"]), "load_pct": [30., 50.]})
+    engine = _small_history_engine(history)
+    features, _ = engine.transform(targets, history_df=history)
+    assert features.loc[0, "load_pct__mean_3d"] == pytest.approx(130. / 3.)
+    np.testing.assert_array_equal(compute_causal_obs_days(targets, "asset_id", "date", history), [2, 0])
+    seqs, _, _ = build_causal_sequences(
+        targets, targets[["load_pct"]], ["load_pct"], engine.schema, seq_len=3,
+        history_df=history, history_X=history[["load_pct"]], scaler_mean=np.zeros(1), scaler_std=np.full(1, 100.),
+    )
+    np.testing.assert_allclose(seqs[0, :, 0], [.1, .9, .3])
+    np.testing.assert_array_equal(seqs[0, :, -1], [1, 1, 1])
+
+
+def test_partial_history_does_not_drop_sensors_present_in_target(fitted_engine, training_data, test_data):
+    engine, _ = fitted_engine
+    features, _ = engine.transform(test_data, history_df=training_data.drop(columns="pressure"))
+    np.testing.assert_array_equal(features["raw__pressure"], test_data.pressure.astype(np.float32))
+
+
+@pytest.mark.parametrize("previous_age, current_age, gap", [(5., 7., 10), (np.nan, 0., 1), (5., 2., 10)])
+def test_features_and_sequences_isolate_repairs_across_missing_days(previous_age, current_age, gap):
+    start = pd.Timestamp("2025-01-01")
+    history = pd.DataFrame({"asset_id": ["a"], "date": [start], "days_since_repair": [previous_age], "load_pct": [10.]})
+    targets = pd.DataFrame({"asset_id": ["a"], "date": [start + pd.Timedelta(days=gap)], "days_since_repair": [current_age], "load_pct": [90.]})
+    engine = _small_history_engine(history)
+    features, _ = engine.transform(targets, history_df=history)
+    assert features.loc[0, "load_pct__mean_3d"] == 90.
+    sequences, _, _ = build_causal_sequences(
+        targets, targets[["load_pct"]], ["load_pct"], engine.schema, seq_len=3,
+        history_df=history, history_X=history[["load_pct"]], scaler_mean=np.zeros(1), scaler_std=np.full(1, 100.),
+    )
+    np.testing.assert_array_equal(sequences[0, :, -1], [0, 0, 1])
+
+
+def test_history_without_repair_column_does_not_hide_target_reset():
+    history = pd.DataFrame({"asset_id": ["a"], "date": [pd.Timestamp("2025-01-01")], "load_pct": [10.]})
+    targets = pd.DataFrame({"asset_id": ["a", "a"], "date": pd.to_datetime(["2025-01-02", "2025-01-03"]), "days_since_repair": [10, 0], "load_pct": [20., 90.]})
+    engine = _small_history_engine(history.assign(days_since_repair=9))
+    features, _ = engine.transform(targets, history_df=history)
+    assert features.iloc[1]["load_pct__mean_3d"] == 90.
+    sequences, _, _ = build_causal_sequences(
+        targets, targets[["load_pct"]], ["load_pct"], engine.schema, seq_len=3,
+        history_df=history, history_X=history[["load_pct"]], scaler_mean=np.zeros(1), scaler_std=np.full(1, 100.),
+    )
+    np.testing.assert_array_equal(sequences[1, :, -1], [0, 0, 1])
+
+
+def test_preventive_repair_cannot_invent_a_failure_or_override_healthy_label():
+    from src.models_nn import build_fold_auxiliary_targets
+
+    rows = pd.DataFrame({"asset_id": ["a"] * 9, "date": pd.date_range("2025-01-01", periods=9), "days_since_repair": [10, 11, 12, 0, 1, 2, 3, 4, 0]})
+    labels = np.array(["healthy"] + ["wear"] * 7 + ["healthy"], dtype=object)
+    auxiliary, masks = build_fold_auxiliary_targets(rows, labels, resolve_schema(rows, {}))
+    assert auxiliary["fault_3d"][0] == 0.
+    assert masks["fault_3d"][0]
+    assert not masks["log_days_to_fault"][:3].any()
+    assert not masks["fault_3d"][1:3].any()
+    assert masks["log_days_to_fault"][6]
+    assert auxiliary["log_days_to_fault"][6] == pytest.approx(np.log1p(1))
+
+
+def test_missing_sequence_channel_is_neutral_and_cannot_use_future_values(training_data, fitted_engine, test_data):
+    engine, training_features = fitted_engine
+    columns = ["raw__pressure", "raw__flow"]
+    features, _ = engine.transform(test_data)
+    sequences, _, _ = build_causal_sequences(
+        test_data, features.drop(columns="raw__pressure"), columns, engine.schema,
+        scaler_mean=np.zeros(2), scaler_std=np.ones(2),
+    )
+    assert np.isfinite(sequences).all()
+    np.testing.assert_array_equal(sequences[:, :, 0], 0.)
+
+
+def test_prediction_and_ui_cache_without_fitted_asset_metadata(tmp_path, training_data, fitted_engine, test_data):
+    from sklearn.dummy import DummyClassifier, DummyRegressor
+    from src.models_gbdt import GBDTFoldModels
+    from src.postprocess import EnsemblePostProcessor
+    from src.predict import predict_dataframe, _save_ui_bundle
+
+    engine, features = fitted_engine
+    risk = DummyRegressor(strategy="constant", constant=.25).fit(features, np.zeros(len(features)))
+    fault = DummyClassifier(strategy="most_frequent").fit(features, np.zeros(len(features)))
+    gbdt = GBDTFoldModels(risk_models={"tiny": [risk]}, fault_cond_models={"tiny": [fault]}, fault_classes=["bearing_wear"])
+    postproc = EnsemblePostProcessor(["bearing_wear"], risk_weights={"tiny": 1.}, fault_weights={"tiny_cond": 1.})
+    bundle = {"cfg": {}, "schema": engine.schema.to_dict(), "feature_engine": engine, "gbdt_models": gbdt, "postproc": postproc, "mask_map": {}, "nn_model": None}
+    targets = test_data.drop(columns=["asset_type", "workshop", "commission_date", "nominal_power_kw"]).sample(frac=1, random_state=8)
+    predictions, actual_features, residuals, probabilities = predict_dataframe(targets, bundle, history_df=training_data)
+    np.testing.assert_array_equal(predictions.row_id, targets.row_id)
+    np.testing.assert_allclose(predictions.risk_7d, .25)
+    _save_ui_bundle(targets, actual_features, residuals, predictions, probabilities, bundle, engine.schema, tmp_path)
+    ui = pd.read_parquet(tmp_path / "ui_bundle.parquet")
+    np.testing.assert_array_equal(ui.row_id, targets.row_id)
+    assert ui.asset_type.notna().all()
+
+
+def test_all_missing_training_sequence_channel_has_finite_scalers_without_warnings():
+    import warnings
+
+    metadata = pd.DataFrame({"asset_id": ["a", "a"], "date": pd.date_range("2025-01-01", periods=2)})
+    features = pd.DataFrame({"absent": [np.nan, np.nan], "sensor": [2., 4.]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        sequences, mean, std = build_causal_sequences(metadata, features, list(features), resolve_schema(metadata, {}))
+    np.testing.assert_array_equal(mean, [0., 3.])
+    np.testing.assert_array_equal(std, [1., 1.])
+    assert np.isfinite(sequences).all()
+
+
+def test_auxiliary_exact_dates_cannot_cross_reset_after_missing_repair_age():
+    from src.models_nn import build_fold_auxiliary_targets
+
+    rows = pd.DataFrame({"asset_id": ["a"] * 5, "date": pd.date_range("2025-01-01", periods=5), "days_since_repair": [10, np.nan, 0, 1, 2]})
+    labels = np.array(["wear"] * 4 + ["healthy"], dtype=object)
+    auxiliary, masks = build_fold_auxiliary_targets(rows, labels, resolve_schema(rows, {}))
+    assert not masks["log_days_to_fault"][:2].any()
+    assert masks["log_days_to_fault"][2]
+    assert auxiliary["log_days_to_fault"][2] == pytest.approx(np.log1p(1))
+
+
+@pytest.mark.parametrize("history_dates, previous_ages, target_date, current_age", [
+    (["2025-01-01", "2025-01-02"], [100., np.nan], "2025-01-03", 1.),
+    (["2025-01-01", "2025-01-08"], [5., np.nan], "2025-01-11", 7.),
+    (["2025-01-01", "2025-01-09"], [np.nan, np.nan], "2025-01-10", 2.),
+])
+def test_missing_repair_counter_cannot_hide_a_later_counter_decrease(history_dates, previous_ages, target_date, current_age):
+    history = pd.DataFrame({"asset_id": ["a", "a"], "date": pd.to_datetime(history_dates), "days_since_repair": previous_ages, "load_pct": [10., 20.]})
+    targets = pd.DataFrame({"asset_id": ["a"], "date": [pd.Timestamp(target_date)], "days_since_repair": [current_age], "load_pct": [90.]})
+    engine = _small_history_engine(history)
+    features, _ = engine.transform(targets, history_df=history)
+    assert features.loc[0, "load_pct__mean_3d"] == 90.
+    sequences, _, _ = build_causal_sequences(
+        targets, targets[["load_pct"]], ["load_pct"], engine.schema, seq_len=3,
+        history_df=history, history_X=history[["load_pct"]], scaler_mean=np.zeros(1), scaler_std=np.full(1, 100.),
+    )
+    np.testing.assert_array_equal(sequences[0, :, -1], [0, 0, 1])
+
+
+@pytest.mark.parametrize("architecture", ["tcn_gru_attention", "transformer", "multiscale_resnet"])
+def test_neural_singleton_prediction_is_finite_and_unaffected_by_shuffled_future(architecture, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from src.models_nn import create_temporal_model, TemporalNNWrapper
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    previous_threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        schema = resolve_schema(pd.DataFrame({"asset_id": ["new"], "date": ["2025-01-01"]}), {"fault_classes": ["wear"]})
+        model = create_temporal_model(architecture, 3, 1, hidden_dim=8, dropout=0.)
+        wrapper = TemporalNNWrapper(["raw__pressure", "raw__flow"], 7, np.zeros(2), np.ones(2), ["wear"], model.state_dict(), 3, 8, architecture, 0.)
+        metadata = pd.DataFrame({"asset_id": ["new", "new"], "date": pd.to_datetime(["2025-01-02", "2025-01-01"])})
+        features = pd.DataFrame({"raw__flow": [100000., np.nan]})
+        alone = wrapper.predict(metadata.iloc[[1]], features.iloc[[1]], schema)
+        shuffled = wrapper.predict(metadata, features, schema)
+        assert np.isfinite(alone[0]).all() and np.isfinite(alone[1]).all()
+        np.testing.assert_allclose(shuffled[0][1], alone[0][0], rtol=1e-6, atol=1e-7)
+        np.testing.assert_allclose(shuffled[1][1], alone[1][0], rtol=1e-6, atol=1e-7)
+    finally:
+        torch.set_num_threads(previous_threads)
+
+
+def test_future_missingness_cannot_change_past_non_numeric_dropout(fitted_engine, test_data):
+    engine, _ = fitted_engine
+    targets = test_data.iloc[:5].copy()
+    targets["load_pct"] = targets.load_pct.astype(object)
+    targets.iloc[1, targets.columns.get_loc("load_pct")] = "unknown"
+    expected, _ = engine.transform(targets)
+    future_corrupted = targets.copy()
+    future_corrupted.iloc[-1, future_corrupted.columns.get_loc("load_pct")] = np.nan
+    actual, _ = engine.transform(future_corrupted)
+    assert_frame_equal(actual.iloc[:2], expected.iloc[:2])

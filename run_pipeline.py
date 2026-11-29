@@ -12,26 +12,43 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import json
+import os
+import shlex
 from pathlib import Path
 
-from llm.build_sft_dataset import build_sft_dataset
-from src.eda import run_eda
-from src.predict import run_predict_pipeline
-from src.synth_data import generate_synthetic_hackathon_data
-from src.train import train_pipeline
+from src.utils import load_config
+from src.config_validation import validate_ml_config
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="LeafGuard Predictive Maintenance End-to-End Pipeline")
-    parser.add_argument("--data-dir", default="data", help="Directory with train.csv, test.csv, assets.csv")
-    parser.add_argument("--starter-dir", default="starter", help="Directory with validate.py & evaluate.py")
-    parser.add_argument("--artifacts-dir", default="artifacts", help="Directory for model artifacts & UI cache")
-    parser.add_argument("--out", default="predictions.csv", help="Output predictions CSV path")
+    parser.add_argument("--data-dir", help="Directory with train.csv, test.csv, assets.csv")
+    parser.add_argument("--starter-dir", help="Directory with validate.py & evaluate.py")
+    parser.add_argument("--artifacts-dir", help="Directory for model artifacts & UI cache")
+    parser.add_argument("--out", help="Output predictions CSV path")
     parser.add_argument("--config", default="configs/ml_config.yaml")
     parser.add_argument("--sandbox", action="store_true", help="Generate synthetic data in data_synth/ and run full e2e check")
     parser.add_argument("--fast", action="store_true", help="Fast mode (fewer seeds/epochs)")
     parser.add_argument("--build-sft", action="store_true", help="Also build RU/KZ SFT JSONL dataset for Soup LLM")
+    parser.add_argument('--dry-run', action='store_true', help='Validate resolved configuration without training or changing artifacts')
+    parser.add_argument('--optuna-best', help='Explicit local best-parameter JSON overlay')
     args = parser.parse_args()
+    cfg = load_config(args.config, best_params_path=args.optuna_best)
+    report = validate_ml_config(cfg)
+    paths = cfg.get('paths', {})
+    args.data_dir = args.data_dir or paths.get('data_dir', 'data')
+    args.starter_dir = args.starter_dir or paths.get('starter_dir', 'starter')
+    args.artifacts_dir = args.artifacts_dir or paths.get('artifacts_dir', 'artifacts')
+    args.out = args.out or paths.get('predictions_out', 'predictions.csv')
+    if args.dry_run:
+        print(json.dumps({**report, 'data_dir': args.data_dir, 'artifacts_dir': args.artifacts_dir,
+                          'predictions_out': args.out, 'optuna_best': args.optuna_best}, indent=2))
+        return
+    from src.eda import run_eda
+    from src.predict import run_predict_pipeline
+    from src.synth_data import generate_synthetic_hackathon_data
+    from src.train import train_pipeline
 
     data_dir = Path(args.data_dir)
     starter_dir = Path(args.starter_dir)
@@ -58,7 +75,8 @@ def main() -> None:
     run_eda(data_dir, args.config)
 
     print("\n=== [2/4] Strictly Causal Training + Temporal/Unseen CV ===")
-    train_pipeline(data_dir=data_dir, cfg_path=args.config, artifacts_dir=args.artifacts_dir, fast=args.fast)
+    train_pipeline(data_dir=data_dir, cfg_path=args.config, artifacts_dir=args.artifacts_dir, fast=args.fast,
+                   optuna_best_path=args.optuna_best)
 
     print("\n=== [3/4] Local Inference -> predictions.csv + UI Cache ===")
     run_predict_pipeline(
@@ -89,13 +107,16 @@ def main() -> None:
         subprocess.run([sys.executable, str(eval_script), args.out, str(sandbox_labels)], check=True)
 
     if args.build_sft:
+        from llm.build_sft_dataset import build_sft_dataset
         print("\n=== [Bonus] Building 100%-Grounded RU/KZ SFT Dataset for Soup ===")
         build_sft_dataset(data_dir=data_dir, artifacts_dir=args.artifacts_dir, out_path="llm/data/train.jsonl")
 
+    dashboard = 'uvicorn app.backend:app --host 127.0.0.1 --port 8000'
+    dashboard = (f"$env:LEAFGUARD_CONFIG='{args.config.replace(chr(39), chr(39) * 2)}'; {dashboard}" if os.name == 'nt'
+                 else f'LEAFGUARD_CONFIG={shlex.quote(args.config)} {dashboard}')
     print(
         "\n[DONE] Pipeline completed successfully!\n"
-        "  - Launch Engineer Dashboard: uvicorn app.backend:app --host 127.0.0.1 --port 8000\n"
-        "  - Fine-tune local RU/KZ LLM: soup train --config llm/soup.yaml --yes"
+        f"  - Launch Engineer Dashboard: {dashboard}\n"
     )
 
 

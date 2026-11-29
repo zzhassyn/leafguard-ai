@@ -101,9 +101,30 @@ def test_pipeline_exports_json_with_training_data_only(tuning_data, tmp_path):
     result = tune_pipeline(tmp_path, config_path, output_path, families=["lgbm"], n_trials=1, max_rounds=5, threads=1)
     assert json.loads(output_path.read_text(encoding="utf-8"))["families"] == result["families"]
     assert result["folds"][0]["n_unseen"] > 0
+    assert result['models']['lgbm_params']['n_estimators'] == 5
 
 
 def test_no_folds_fails_with_actionable_message(tuning_data):
     frame, cfg, schema, _ = tuning_data
     with pytest.raises(ValueError, match="fold"):
         prepare_folds(frame.iloc[:10], schema, cfg)
+
+
+def test_fixed_catboost_depth_bag_is_evaluated_without_unused_depth_search(tuning_data, monkeypatch):
+    import copy
+    from src import tune_optuna
+    _, cfg, schema, prepared = tuning_data
+    cfg = copy.deepcopy(cfg)
+    cfg['models'] = {'catboost_depths': [6, 7, 8]}
+    depths = []
+    def predict(family, params, training_features, training_labels, validation_features, validation_labels,
+                n_classes, risk_head, seed, max_rounds, stopping_rounds, threads):
+        depths.append(params['depth'])
+        assert max_rounds == 7
+        return np.full((len(validation_features), n_classes), 1 / n_classes)
+    monkeypatch.setattr(tune_optuna, '_predict_probabilities', predict)
+    result = run_studies(prepared, schema, cfg, families=['catboost'], n_trials=1, max_rounds=7, threads=1)
+    assert set(depths) == {6, 7, 8}
+    assert 'depth' not in result['families']['catboost']['trials'][0]['params']
+    models, _ = tune_optuna.select_best_parameters(result)
+    assert models['catboost_params']['iterations'] == 7
