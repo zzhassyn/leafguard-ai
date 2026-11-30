@@ -1,6 +1,6 @@
 # Local GGUF numeric grounding report
 
-Generated: 2026-11-30T09:09:33.645366+00:00
+Generated: 2026-11-30T09:49:02.606711+00:00
 
 Active backend: `soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf`. Model: `leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf`. Acceleration: `gpu_offload`; requested GPU layers: -1.
 
@@ -18,7 +18,7 @@ Selected 10 distinct highest-risk assets from `ui_bundle.parquet`. One bilingual
 | Retried calls | 0 (0.0%) |
 | Deterministic fallback calls | 0 (0.0%) |
 | Generation errors | 0 |
-| Median / maximum call latency, ms | 18793.94 / 28222.3 |
+| Median / maximum call latency, ms | 6223.38 / 10416.74 |
 
 Raw rates count candidates actually received, including retries. Failed or empty generation has no numeric pass result; generation errors are reported separately. Returned rates include deterministic fallbacks. A fallback is not a successful raw model answer.
 
@@ -28,41 +28,41 @@ Anonymous sample IDs, metrics and one anonymized returned-answer example; no sou
 
 | Sample | Call | Latency, ms | Raw pass by attempt | Returned checks | Retry | Fallback |
 | --- | --- | ---: | --- | --- | --- | --- |
-| sample-01 | explanation/ru + kk | 27044.85 | pass | ru: pass, kk: pass | False | False |
-| sample-01 | chat/ru | 15168.94 | pass | ru: pass | False | False |
-| sample-01 | chat/kk | 18378.71 | pass | kk: pass | False | False |
-| sample-02 | explanation/ru + kk | 26484.99 | pass | ru: pass, kk: pass | False | False |
-| sample-02 | chat/ru | 15492.41 | pass | ru: pass | False | False |
-| sample-02 | chat/kk | 17370.61 | pass | kk: pass | False | False |
-| sample-03 | explanation/ru + kk | 25937.59 | pass | ru: pass, kk: pass | False | False |
-| sample-03 | chat/ru | 15403.18 | pass | ru: pass | False | False |
-| sample-03 | chat/kk | 19026.32 | pass | kk: pass | False | False |
-| sample-04 | explanation/ru + kk | 27095.79 | pass | ru: pass, kk: pass | False | False |
-| sample-04 | chat/ru | 15784.06 | pass | ru: pass | False | False |
-| sample-04 | chat/kk | 19085.87 | pass | kk: pass | False | False |
-| sample-05 | explanation/ru + kk | 27163.88 | pass | ru: pass, kk: pass | False | False |
-| sample-05 | chat/ru | 16000.74 | pass | ru: pass | False | False |
-| sample-05 | chat/kk | 18900.73 | pass | kk: pass | False | False |
-| sample-06 | explanation/ru + kk | 28222.3 | pass | ru: pass, kk: pass | False | False |
-| sample-06 | chat/ru | 16261.0 | pass | ru: pass | False | False |
-| sample-06 | chat/kk | 18868.4 | pass | kk: pass | False | False |
-| sample-07 | explanation/ru + kk | 28099.14 | pass | ru: pass, kk: pass | False | False |
-| sample-07 | chat/ru | 16282.14 | pass | ru: pass | False | False |
-| sample-07 | chat/kk | 17179.87 | pass | kk: pass | False | False |
-| sample-08 | explanation/ru + kk | 28107.54 | pass | ru: pass, kk: pass | False | False |
-| sample-08 | chat/ru | 16096.94 | pass | ru: pass | False | False |
-| sample-08 | chat/kk | 20041.91 | pass | kk: pass | False | False |
-| sample-09 | explanation/ru + kk | 25408.65 | pass | ru: pass, kk: pass | False | False |
-| sample-09 | chat/ru | 14535.66 | pass | ru: pass | False | False |
-| sample-09 | chat/kk | 17511.18 | pass | kk: pass | False | False |
-| sample-10 | explanation/ru + kk | 26806.11 | pass | ru: pass, kk: pass | False | False |
-| sample-10 | chat/ru | 15485.49 | pass | ru: pass | False | False |
-| sample-10 | chat/kk | 18719.49 | pass | kk: pass | False | False |
+| sample-01 | explanation/ru + kk | 10416.74 | pass | ru: pass, kk: pass | False | False |
+| sample-01 | chat/ru | 5617.04 | pass | ru: pass | False | False |
+| sample-01 | chat/kk | 6807.66 | pass | kk: pass | False | False |
+| sample-02 | explanation/ru + kk | 9361.13 | pass | ru: pass, kk: pass | False | False |
+| sample-02 | chat/ru | 5210.55 | pass | ru: pass | False | False |
+| sample-02 | chat/kk | 5850.13 | pass | kk: pass | False | False |
+| sample-03 | explanation/ru + kk | 8787.95 | pass | ru: pass, kk: pass | False | False |
+| sample-03 | chat/ru | 5092.96 | pass | ru: pass | False | False |
+| sample-03 | chat/kk | 6292.48 | pass | kk: pass | False | False |
+| sample-04 | explanation/ru + kk | 9177.12 | pass | ru: pass, kk: pass | False | False |
+| sample-04 | chat/ru | 5243.65 | pass | ru: pass | False | False |
+| sample-04 | chat/kk | 6302.76 | pass | kk: pass | False | False |
+| sample-05 | explanation/ru + kk | 9282.79 | pass | ru: pass, kk: pass | False | False |
+| sample-05 | chat/ru | 5252.96 | pass | ru: pass | False | False |
+| sample-05 | chat/kk | 6150.3 | pass | kk: pass | False | False |
+| sample-06 | explanation/ru + kk | 9222.76 | pass | ru: pass, kk: pass | False | False |
+| sample-06 | chat/ru | 5225.18 | pass | ru: pass | False | False |
+| sample-06 | chat/kk | 6154.28 | pass | kk: pass | False | False |
+| sample-07 | explanation/ru + kk | 9274.99 | pass | ru: pass, kk: pass | False | False |
+| sample-07 | chat/ru | 5367.22 | pass | ru: pass | False | False |
+| sample-07 | chat/kk | 5872.28 | pass | kk: pass | False | False |
+| sample-08 | explanation/ru + kk | 9563.0 | pass | ru: pass, kk: pass | False | False |
+| sample-08 | chat/ru | 5418.28 | pass | ru: pass | False | False |
+| sample-08 | chat/kk | 6728.6 | pass | kk: pass | False | False |
+| sample-09 | explanation/ru + kk | 8735.66 | pass | ru: pass, kk: pass | False | False |
+| sample-09 | chat/ru | 4950.73 | pass | ru: pass | False | False |
+| sample-09 | chat/kk | 6032.57 | pass | kk: pass | False | False |
+| sample-10 | explanation/ru + kk | 9629.64 | pass | ru: pass, kk: pass | False | False |
+| sample-10 | chat/ru | 5458.99 | pass | ru: pass | False | False |
+| sample-10 | chat/kk | 6651.44 | pass | kk: pass | False | False |
 
-UI artifact SHA-256: `fcda2370cbe76c49a0e15b835328900ec5c9df0df302503fb913967479a2ff7a`.
-Saved CV protocol: `strictly_causal_4fold_temporal_unseen_v6_grand`.
+UI artifact SHA-256: `98099cb9f3ca65c1e5097e297e758c2aceb19500a054f02f74c61eb28e19cf03`.
+Saved CV protocol: `causal_4fold_v7_fault_transfer_on_saved_v6_risk`.
 
-Model load latency: 6624.22 ms.
+Model load latency: 2275.12 ms.
 
 ## Anonymized returned-answer example
 

@@ -142,6 +142,8 @@ def stress(data_dir, config):
 
 
 def ai4i(path):
+    from lightgbm import LGBMClassifier
+
     frame = pd.read_csv(path)
     frame.columns = [c.split(' [')[0] for c in frame.columns]
     numeric = ['Air temperature', 'Process temperature', 'Rotational speed', 'Torque', 'Tool wear']
@@ -157,13 +159,24 @@ def ai4i(path):
                          torque_per_rpm=raw['Torque'] / raw['Rotational speed'].clip(lower=1),
                          power_w=raw['Torque'] * raw['Rotational speed'] * (2 * np.pi / 60),
                          tool_wear_torque=raw['Tool wear'] * raw['Torque'])
-    result = {'rows': len(frame), 'test_rows': len(frame) - split, 'test_failures': int(target[split:].sum())}
+    result = {'rows': len(frame), 'test_rows': len(frame) - split, 'test_failures': int(target[split:].sum()),
+              'lightgbm': {}}
     for name, values in [('raw', raw), ('physics', physics)]:
         classifier = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
         classifier.fit(values.iloc[:split], target[:split])
         pred = classifier.predict_proba(values.iloc[split:])[:, 1]
         result[name] = {'ap': float(average_precision_score(target[split:], pred)),
                         'brier': float(brier_score_loss(target[split:], pred))}
+        subsets = {}
+        for label in ('Machine failure', 'HDF', 'PWF', 'OSF'):
+            y = frame[label].to_numpy(dtype=bool)
+            model = LGBMClassifier(n_estimators=250, learning_rate=.04, max_depth=4,
+                                   min_child_samples=15, n_jobs=4, random_state=42, verbosity=-1)
+            model.fit(values.iloc[:split], y[:split])
+            pred = model.predict_proba(values.iloc[split:])[:, 1]
+            subsets[label] = {'ap': float(average_precision_score(y[split:], pred)) if y[split:].any() else None,
+                              'brier': float(brier_score_loss(y[split:], pred)), 'support': int(y[split:].sum())}
+        result['lightgbm'][name] = subsets
     return result
 
 
@@ -237,6 +250,16 @@ def write_report(results, public, docs):
               '![Парный стресс-тест](charts/stress_test_robustness.png)', '', '## Внешняя проверка физических признаков', '']
     if 'ai4i' in public:
         a = public['ai4i']
+        if 'lightgbm' in a:
+            lines += ['**LightGBM на AI4I.** Хронологический split по порядку строк 70/30. '
+                      'Для каждого отказа обучена отдельная бинарная модель. Другие метки исключены из признаков.', '',
+                      '| Цель | Отказы в test | AP raw → physics | Brier raw → physics |', '|---|---:|---:|---:|']
+            for label, raw in a['lightgbm']['raw'].items():
+                phy = a['lightgbm']['physics'][label]
+                ap_pair = 'N/A' if raw['ap'] is None else f"{raw['ap']:.4f} → {phy['ap']:.4f}"
+                lines.append(f"| {label} | {raw['support']} | {ap_pair} | {raw['brier']:.5f} → {phy['brier']:.5f} |")
+            lines += ['', 'Сравнение ниже показывает результат линейной модели на той же выборке. '
+                      'В AI4I метки задаются нелинейными правилами по физическим порогам.', '']
         lines += [f"**AI4I 2020.** {a['rows']:,} синтетических строк UCI. Первые 70% для обучения, последние {a['test_rows']:,} "
                   f"для оценки (отказов: {a['test_failures']}). Logistic Regression на пяти сырых измерениях против той же модели "
                   "с добавленными ambient residual, температурным перепадом, температурой на единицу момента, torque/RPM, "

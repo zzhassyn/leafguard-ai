@@ -208,11 +208,12 @@ def blend_tri_faults(base: np.ndarray, specialization: np.ndarray, classes: list
     return out
 
 
-def refine_fault_families(families: dict[str, np.ndarray], specialist: TriFaultSpecialist,
+def refine_fault_families(families: dict[str, np.ndarray], specialist: Any,
                           rows: pd.DataFrame, history: pd.DataFrame | None,
                           asset_types: np.ndarray, mask_map: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     from src.models_gbdt import apply_fault_mask
 
     prediction = specialist.predict(rows, history)
-    return {name: apply_fault_mask(blend_tri_faults(probs, prediction, specialist.schema.fault_classes),
+    transfer_weight = getattr(specialist, 'blend_weight', 1.)
+    return {name: apply_fault_mask((1-transfer_weight)*probs + transfer_weight*blend_tri_faults(probs, prediction, specialist.schema.fault_classes),
                                    asset_types, mask_map) for name, probs in families.items()}

@@ -26,6 +26,17 @@ from src.postprocess import EnsemblePostProcessor, compute_causal_obs_days
 from src.schema import merge_assets, resolve_schema
 from src.utils import LOGGER, ensure_dir, load_config, save_json, seed_everything, setup_logging
 from src.validation import evaluate_predictions, make_temporal_unseen_folds
+from src.v7_physics import TransferTriFault
+
+
+def _fit_fault_specialist(rows, labels, schema, cfg, seed):
+    if not cfg.get('models', {}).get('use_tri_fault_specialist', True):
+        return None
+    if cfg.get('models', {}).get('tri_fault_mode') == 'v7_transfer':
+        if {'winding_overheat', 'lubrication_loss', 'overload'}.issubset(schema.fault_classes):
+            return TransferTriFault.fit(rows, schema, labels, seed=seed)
+        return None
+    return TriFaultSpecialist.fit(rows, labels, schema, cfg, seed)
 
 
 def _release_memory() -> None:
@@ -214,7 +225,7 @@ def train_pipeline(
             _release_memory()
 
         if fold_cfg.get('models', {}).get('use_tri_fault_specialist', True):
-            specialist = TriFaultSpecialist.fit(tr_df, y_tr, schema, fold_cfg, seed + fold.fold_id)
+            specialist = _fit_fault_specialist(tr_df, y_tr, schema, fold_cfg, seed + fold.fold_id)
             if specialist is not None:
                 f_preds = refine_fault_families(f_preds, specialist, va_df, tr_df, va_atypes, mask_map)
             del specialist
@@ -367,8 +378,7 @@ def train_pipeline(
     final_fe = CausalFeatureEngine(schema=schema, cfg=cfg)
     X_full, _ = final_fe.fit_transform(train_df, seed=seed)
     final_mask_map = compute_asset_type_fault_mask(train_df, schema)
-    final_specialist = (TriFaultSpecialist.fit(train_df, y_all_str, schema, cfg, seed)
-                        if cfg.get('models', {}).get('use_tri_fault_specialist', True) else None)
+    final_specialist = _fit_fault_specialist(train_df, y_all_str, schema, cfg, seed)
     final_gbdt = fit_gbdt_fold(X_full, y_all_str, None, None, schema, cfg, train_df_meta=train_df)
     _release_memory()
 

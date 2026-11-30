@@ -25,8 +25,10 @@ def read(path):
 
 
 def data():
-    return [read(path) for path in (ARTIFACTS / 'v4_max/cv_summary.json', ARTIFACTS / 'v5_ultra/cv_summary.json',
-                                      ARTIFACTS / 'cv_summary.json')]
+    paths = [ARTIFACTS / 'v4_max/cv_summary.json', ARTIFACTS / 'v5_ultra/cv_summary.json']
+    if (ARTIFACTS / 'v6_grand/cv_summary.json').is_file():
+        paths.append(ARTIFACTS / 'v6_grand/cv_summary.json')
+    return [read(path) for path in [*paths, ARTIFACTS / 'cv_summary.json']]
 
 
 def make_charts(history, llm, previous):
@@ -38,7 +40,7 @@ def make_charts(history, llm, previous):
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 13, 'axes.spines.top': False,
                          'axes.spines.right': False, 'axes.spines.left': False, 'axes.spines.bottom': False})
     green, blue = COLORS['dark_green'], '#506786'
-    versions = ['V4-MAX', 'V5-GRAND', 'V6-GRAND']
+    versions = ['V4-MAX', 'V5-GRAND', 'V6-GRAND', 'V7-GRAND'][:len(history)]
 
     def save(fig, name):
         fig.savefig(CHARTS / (name + '.png'), dpi=300, bbox_inches='tight', pad_inches=.25)
@@ -50,7 +52,7 @@ def make_charts(history, llm, previous):
         ax.plot(versions, values, color=green, lw=3, marker='o', markersize=9)
         ax.set(title=title, ylim=(bottom, max(values) + .006))
         ax.grid(axis='y', alpha=.2)
-        ax.set_xlim(-.3, 2.3)
+        ax.set_xlim(-.3, len(versions) - .7)
         for i, n in enumerate(values):
             ax.annotate(f'{n:.5f}', (i, n), xytext=(0, 10), textcoords='offset points', ha='center')
     save(fig, 'ml_progression')
@@ -76,7 +78,7 @@ def make_charts(history, llm, previous):
         correct = sum(round(row['recall'] * row['support']) for label, row in report['fault_only_per_class'].items() if label in FAULT_NAMES)
         errors.append((support - correct, support))
     fig, ax = plt.subplots(figsize=(9, 4.4), layout='constrained')
-    bars = ax.bar(versions, [count / total * 100 for count, total in errors], color=[blue, blue, green], width=.5)
+    bars = ax.bar(versions, [count / total * 100 for count, total in errors], color=[blue] * (len(versions)-1) + [green], width=.5)
     ax.bar_label(bars, labels=[f'{count} / {total}' for count, total in errors], padding=8)
     ax.set(ylabel='Доля неверных классов на строках с отказом, %', ylim=(0, max(x.get_height() for x in bars) * 1.3))
     ax.grid(axis='y', alpha=.2)
@@ -111,7 +113,9 @@ def make_deck(history, llm, stress):
         pdfmetrics.registerFont(TTFont(name, str(path)))
     w, h = 960, 540
     canvas = Canvas(str(DOCS / 'LeafGuard_Pitch_Deck.pdf'), pagesize=(w, h), pageCompression=1)
-    canvas.setTitle('LeafGuard AI | V6-GRAND')
+    promoted = 'V7-GRAND' if history[-1].get('v7_audit') else 'V6-GRAND'
+    errors = history[-1].get('v7_audit', {}).get('fault_errors', 14)
+    canvas.setTitle('LeafGuard AI | ' + promoted)
     canvas.setAuthor('LeafGuard AI')
 
     def text(value, x, y, size=19, color='white', bold=False):
@@ -141,7 +145,7 @@ def make_deck(history, llm, stress):
         canvas.rect(0, h - 5, w, 5, fill=1, stroke=0)
         text('LEAFGUARD AI  /  СЕМЕЙ', 51, 491, 12, 'green', True)
         text(title, 51, 440, 35, bold=True)
-        text('LEAFGUARD AI · V6-GRAND', 51, 26, 10, 'light')
+        text('LEAFGUARD AI · ' + promoted, 51, 26, 10, 'light')
         text(f'{n:02d} / 10', 870, 26, 10, 'light')
 
     def chart(name, x=51, y=81, width=858, height=321):
@@ -168,7 +172,7 @@ def make_deck(history, llm, stress):
                             (630, m['macro_f1_fault_only'], 'Fault-only macro-F1')]:
         text(f'{value:.5f}', x, 151, 40, 'green', True)
         text(label, x, 114, 16, 'light')
-    caption('AI Hackathon · Область Абай · 4 временных фолда · сохранённый V6-GRAND')
+    caption('AI Hackathon · Область Абай · 4 временных фолда · ' + promoted)
     canvas.showPage()
 
     page(2, 'От риска к наряду бригаде')
@@ -185,17 +189,17 @@ def make_deck(history, llm, stress):
 
     page(4, 'Результаты сохранённых версий')
     chart('ml_progression')
-    caption('Версии имеют разные правила подбора ансамбля. V6-GRAND: 34 800 OOF-строк, 844 строки с отказом.')
+    caption('34 800 OOF-строк, 844 строки с отказом. V7 сохраняет риск V6 и улучшает классификацию.')
     canvas.showPage()
 
     page(5, 'Семь типов неисправности')
     chart('per_class_f1')
-    caption('V6-GRAND. F1 рассчитан на строках с истинным отказом. Число n указывает поддержку класса.')
+    caption(promoted + '. F1 рассчитан на строках с истинным отказом. Число n указывает поддержку класса.')
     canvas.showPage()
 
-    page(6, '14 ошибок из 844 отказов')
+    page(6, f'{errors} ошибок из 844 отказов')
     chart('error_reduction')
-    caption('Оставшиеся ошибки V6 сосредоточены в перегреве обмотки, потере смазки и перегрузке.')
+    caption('При переходе V6 → V7 физический перенос улучшил macro-F1 с 0.98123 до 0.98780.')
     canvas.showPage()
 
     page(7, 'Норма зависит от режима')
@@ -232,14 +236,15 @@ def make_deck(history, llm, stress):
 
     page(9, 'Устойчивость к сдвигам входов')
     chart('stress_test_robustness')
-    external = stress['external'].get('ai4i')
-    ai4i = f" AI4I AP {external['raw']['ap']:.3f} → {external['physics']['ap']:.3f}." if external else ''
-    caption('Контрольный LightGBM + Tri-Fault CPU, парное сравнение на четырёх фолдах.' + ai4i)
+    external = stress['external']['ai4i']['lightgbm']
+    ims_ap = stress['external']['ims']['spectral_ratio_ap']
+    caption(f"Четыре фолда контрольной модели. AI4I LightGBM AP {external['raw']['Machine failure']['ap']:.3f} → "
+            f"{external['physics']['Machine failure']['ap']:.3f}. NASA IMS AP {ims_ap:.4f} на 18 снимках.")
     canvas.showPage()
 
     page(10, 'Воспроизводимость для жюри')
     sections([('Проверить прогноз', 'Итоговый CSV входит в репозиторий. Валидатор сверяет покрытие строк, диапазон риска и классы.'),
-              ('Повторить локально', 'run_pipeline.py обучает кандидата в отдельном каталоге. Дашборд открывается с готовым V6-кэшем. GGUF запускается локально.'),
+              ('Повторить локально', 'run_pipeline.py обучает кандидата в отдельном каталоге. Дашборд использует готовый кэш. GGUF запускается локально.'),
               ('Посмотреть демо', 'Видео до трёх минут. В README собраны команды, сценарий, графики и отчёты проверки.')])
     caption('github.com/Alem-AI-Hackathon/hack-f38b0b5a-leaf')
     canvas.showPage()

@@ -70,6 +70,7 @@ models:
   use_realmlp: true
   use_tabpfn: false   # Optional: set true only if TABPFN_TOKEN is configured locally
   use_tri_fault_specialist: true
+  tri_fault_mode: v7_transfer
   tri_use_tabicl: true  # Optional GPU head. Uses only this local checkpoint.
   tabicl_model_path: artifacts/pretrained/tabicl.ckpt
   realmlp_epochs: 24

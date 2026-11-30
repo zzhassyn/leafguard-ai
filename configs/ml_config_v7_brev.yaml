@@ -1,0 +1,21 @@
+extends: ml_config_brev_max.yaml
+paths:
+  candidate_artifacts_dir: .cache/v7/brev_full/artifacts
+models:
+  gbdt_seeds: [42, 2026]
+  realmlp_seeds: [42, 2026]
+  nn_seeds: [42, 2026]
+  nn_architectures: [tcn_gru_attention]
+  nn_epochs: 24
+  realmlp_epochs: 24
+  tabm_epochs: 24
+  use_tabm: true
+  tabicl_max_train_rows: 7000
+  tabicl_max_features: 100
+  tabicl_batch_size: 2
+  tabicl_n_estimators: 4
+  use_l2_temporal_stacker: false
+  tri_fault_mode: v7_transfer
+postprocess:
+  weight_trials: 48
+  optimizer_maxiter: 80
