@@ -10,6 +10,8 @@ LeafGuard помогает сменному мастеру выбрать агр
 
 **V8-GRAND, четыре временных OOF-фолда.** **AP = `0.87452`** (`known = 0.87777`, **`unseen = 0.86168`**, **`pump = 0.84022`**, `Brier = 0.00712`). **Fault-only macro-F1 = `0.99185`** (`known = 0.99512`, **`unseen = 0.97745`**, всего **6 ошибок из 844**; 4 из 7 классов = `1.0000`, `lubrication_loss = 0.9917`, `winding_overheat = 0.9821`, `overload = 0.9691`). В итоговом `predictions.csv` 12 000 строк, средний риск `0.01860`, максимум `0.99785`, 278 строк с риском ≥0.30 и 174 с риском ≥0.65.
 
+V9-FINAL на NVIDIA L4 получил AP `0.86847` и macro-F1 `0.98907` при выборе комбинаций только по предыдущим фолдам. Итоговый `predictions.csv` использует V8-GRAND. [Протокол и результаты V9-FINAL](docs/v9_final_report.md).
+
 ## Local Reproduction · воспроизводимость
 
 Требуется **Python 3.12**. Команды ниже — Windows PowerShell из корня проекта; в Linux замените `.venv\Scripts\python.exe` на `.venv/bin/python`. Для CPU-демо не нужны GGUF, Ollama, Telegram-токен или Node.js.

@@ -109,6 +109,7 @@ class CausalFeatureEngine:
     feature_columns: list[str] = field(default_factory=list)
     categorical_columns: list[str] = field(default_factory=list)
     residual_model: CounterfactualResidualModel | None = None
+    peer_columns: list[str] = field(default_factory=list, init=False)
 
     def fit_transform(self, train_df: pd.DataFrame, seed: int = 42) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Fit residual model & category encodings strictly on train_df, return (X_train, residuals_train)."""
@@ -122,7 +123,23 @@ class CausalFeatureEngine:
         self.residual_model = CounterfactualResidualModel(schema=self.schema)
         res_df = self.residual_model.fit_transform_train(train_df, seed=seed)
         X = self._build_features(train_df, res_df, fit_schema=True)
+        self.peer_columns = []
+        X = self._with_peers(X, train_df, fit=True)
         return X, res_df
+
+    def _with_peers(self, features, rows, history=None, *, fit=False):
+        if not self.cfg.get('features', {}).get('use_same_date_peers', False):
+            return features
+        from src.peer_features import build_peer_features
+
+        base = features.drop(columns=getattr(self, 'peer_columns', []), errors='ignore')
+        if rows.empty:
+            return features
+        combined = pd.concat([base, build_peer_features(rows, self.schema, history=history)], axis=1)
+        if fit:
+            self.peer_columns = [col for col in combined.columns if col.startswith('peer_z__')]
+            self.feature_columns = list(combined.columns)
+        return combined.reindex(columns=self.feature_columns)
 
     def transform(
         self,
@@ -160,11 +177,11 @@ class CausalFeatureEngine:
                 res_out = res_comb.loc[mask].iloc[order].copy()
                 X_out.index = df.index
                 res_out.index = df.index
-                return X_out, res_out
+                return self._with_peers(X_out, df, history_df), res_out
 
         res_df = self.residual_model.transform(df)
         X = self._build_features(df, res_df, fit_schema=False)
-        return X, res_df
+        return self._with_peers(X, df), res_df
 
     def _build_features(
         self,

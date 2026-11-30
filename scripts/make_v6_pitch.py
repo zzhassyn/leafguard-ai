@@ -26,10 +26,10 @@ def read(path):
 
 def data():
     paths = [ARTIFACTS / 'v4_max/cv_summary.json', ARTIFACTS / 'v5_ultra/cv_summary.json']
-    if (ARTIFACTS / 'v6_grand/cv_summary.json').is_file():
-        paths.append(ARTIFACTS / 'v6_grand/cv_summary.json')
-    if (ARTIFACTS / 'v7_grand/cv_summary.json').is_file():
-        paths.append(ARTIFACTS / 'v7_grand/cv_summary.json')
+    for version in (6, 7, 8):
+        path = ARTIFACTS / f'v{version}_grand/cv_summary.json'
+        if path.is_file():
+            paths.append(path)
     return [read(path) for path in [*paths, ARTIFACTS / 'cv_summary.json']]
 
 
@@ -42,7 +42,7 @@ def make_charts(history, llm, previous):
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 13, 'axes.spines.top': False,
                          'axes.spines.right': False, 'axes.spines.left': False, 'axes.spines.bottom': False})
     green, blue = COLORS['dark_green'], '#506786'
-    versions = ['V4-MAX', 'V5-GRAND', 'V6-GRAND', 'V7-GRAND', 'V8-GRAND'][:len(history)]
+    versions = ['V4-MAX', 'V5-GRAND', 'V6-GRAND', 'V7-GRAND', 'V8-GRAND', 'V9-GRAND'][:len(history)]
 
     def save(fig, name):
         fig.savefig(CHARTS / (name + '.png'), dpi=300, bbox_inches='tight', pad_inches=.25)
@@ -115,8 +115,9 @@ def make_deck(history, llm, stress):
         pdfmetrics.registerFont(TTFont(name, str(path)))
     w, h = 960, 540
     canvas = Canvas(str(DOCS / 'LeafGuard_Pitch_Deck.pdf'), pagesize=(w, h), pageCompression=1)
-    promoted = 'V8-GRAND' if history[-1].get('v8_audit') else ('V7-GRAND' if history[-1].get('v7_audit') else 'V6-GRAND')
-    errors = history[-1].get('v8_audit', history[-1].get('v7_audit', {})).get('fault_errors', 14)
+    version = next((v for v in (9, 8, 7) if history[-1].get(f'v{v}_audit')), 6)
+    promoted = f'V{version}-GRAND'
+    errors = history[-1].get(f'v{version}_audit', {}).get('fault_errors', 14)
     canvas.setTitle('LeafGuard AI | ' + promoted)
     canvas.setAuthor('LeafGuard AI')
 

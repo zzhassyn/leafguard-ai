@@ -130,6 +130,8 @@ def build_fold_auxiliary_targets(
     train_df: pd.DataFrame,
     y_train_str: np.ndarray,
     schema: ResolvedSchema,
+    *,
+    extra_horizons: tuple[int, ...] = (),
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """Derive auxiliary labels exclusively from the supplied training partition.
 
@@ -144,16 +146,23 @@ def build_fold_auxiliary_targets(
     labels = np.asarray(y_train_str, dtype=object)
     if len(labels) != n:
         raise ValueError("Training labels must align with training rows")
-    names = ("fault_3d", "fault_7d", "fault_14d", "log_days_to_fault")
+    horizons = tuple(dict.fromkeys((3, 14, *extra_horizons)))
+    if any(not isinstance(h, int) or h < 1 or h == 7 for h in extra_horizons):
+        raise ValueError('Extra horizons must be positive integers distinct from 7')
+    names = ("fault_7d", "log_days_to_fault", *(f"fault_{h}d" for h in horizons))
     targets = {name: np.zeros(n, dtype=np.float32) for name in names}
     masks = {name: np.zeros(n, dtype=bool) for name in names}
     known = pd.notna(labels)
     positive = known & (labels != schema.healthy_label)
     targets["fault_7d"][:] = positive.astype(np.float32)
     masks["fault_7d"][:] = known
-    masks["fault_3d"][:] = known & ~positive
-    targets["fault_14d"][positive] = 1.0
-    masks["fault_14d"][positive] = True
+    for h in horizons:
+        name = f'fault_{h}d'
+        if h < 7:
+            masks[name][:] = known & ~positive
+        else:
+            targets[name][positive] = 1.0
+            masks[name][positive] = True
     if n == 0:
         return targets, masks
     age_col = schema.col("days_since_repair")
@@ -208,15 +217,17 @@ def build_fold_auxiliary_targets(
                     delta = int((future_events[0] - day[i]) / np.timedelta64(1, "D"))
                     targets["log_days_to_fault"][row] = np.log1p(delta)
                     masks["log_days_to_fault"][row] = True
-                    for horizon in (3, 14):
+                    for horizon in horizons:
                         name = f"fault_{horizon}d"
                         targets[name][row] = float(delta < horizon)
                         masks[name][row] = True
-                horizon_end = day[i] + np.timedelta64(13, "D")
-                # Require complete calendar follow-up for inferred 14d negatives.
-                if not masks["fault_14d"][row] and horizon_end <= day[right - 1]:
-                    if not any(start <= horizon_end for start in unresolved):
-                        masks["fault_14d"][row] = True
+                for horizon in horizons:
+                    name = f'fault_{horizon}d'
+                    horizon_end = day[i] + np.timedelta64(horizon - 1, "D")
+                    # Inferred negatives require complete calendar follow-up.
+                    if not masks[name][row] and horizon_end <= day[right - 1]:
+                        if not any(start <= horizon_end for start in unresolved):
+                            masks[name][row] = True
     return targets, masks
 
 
@@ -552,6 +563,7 @@ def select_sequence_columns(X: pd.DataFrame, schema: ResolvedSchema | None = Non
             or c.startswith("phys__")
             or c.startswith("global__")
             or c.startswith("is_type_")
+            or c.startswith(("peer_z__", "v7__", "v8_"))
             or c in ("days_since_repair", "log_days_since_repair", "just_repaired_3d", "raw__load_pct", "raw__ambient_temp", "doy_sin", "doy_cos")
         ):
             selected.append(c)
@@ -601,6 +613,7 @@ def fit_temporal_nn_fold(
     use_amp = bool(m_cfg.get("nn_amp", True))
     use_swa = bool(m_cfg.get("nn_swa", True))
     multi_horizon = bool(m_cfg.get("nn_multi_horizon", True))
+    v9_joint_loss = bool(m_cfg.get('nn_v9_joint_loss', False))
     if epochs < 1 or batch_size < 1 or hidden_dim < 1 or lr <= 0:
         raise ValueError("NN epochs, batch size, hidden dimension and learning rate must be positive")
     if not 0 <= augmentation_probability <= 1:
@@ -609,6 +622,12 @@ def fit_temporal_nn_fold(
         raise ValueError("Temporal NN requires training rows and fault classes")
 
     seq_cols = select_sequence_columns(X_train, schema)
+    preferred = m_cfg.get('nn_feature_columns')
+    if preferred:
+        accepted = set(seq_cols)
+        seq_cols = [column for column in preferred if column in accepted]
+        if not seq_cols:
+            raise ValueError('NN feature selection removed every permitted column')
     fault_classes = schema.fault_classes
     fault_to_idx = {c: i for i, c in enumerate(fault_classes)}
 
@@ -620,6 +639,10 @@ def fit_temporal_nn_fold(
     aux_names = ("fault_3d", "fault_14d", "log_days_to_fault")
     aux_values = np.stack([auxiliary[name] for name in aux_names], axis=1)
     aux_mask_values = np.stack([auxiliary_masks[name] for name in aux_names], axis=1)
+    if v9_joint_loss:
+        from src.models_gbdt import build_smooth_proximity_target
+        proximity, _ = build_smooth_proximity_target(train_df, y_train_str, schema)
+        aux_values = np.column_stack([aux_values, proximity]).astype(np.float32)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     in_dim = X_seq_tr.shape[2]
@@ -668,7 +691,15 @@ def fit_temporal_nn_fold(
                         r_log, f_log, aux_logits = model(bx, return_aux=True)
                         # Keep loss arithmetic in fp32 even with CUDA bf16 forward.
                         loss = bce_loss(r_log.float(), by_bin)
-                        if (by_cls >= 0).any():
+                        if v9_joint_loss:
+                            # P(fault class) = P(event) * P(class | event).
+                            event_log = torch.nn.functional.logsigmoid(r_log.float())
+                            healthy_log = torch.nn.functional.logsigmoid(-r_log.float())
+                            joint = torch.cat([healthy_log[:, None],
+                                               event_log[:, None] + f_log.float().log_softmax(1)], dim=1)
+                            loss = loss + .4 * torch.nn.functional.nll_loss(joint, torch.where(by_cls >= 0, by_cls + 1, 0))
+                            loss = loss + .5 * torch.nn.functional.mse_loss(r_log.float().sigmoid(), by_aux[:, 3])
+                        elif (by_cls >= 0).any():
                             loss = loss + 0.55 * ce_loss(f_log.float(), by_cls)
                         if multi_horizon:
                             for col, name in enumerate(aux_names):
@@ -681,7 +712,8 @@ def fit_temporal_nn_fold(
                                     aux_loss = torch.nn.functional.smooth_l1_loss(prediction, target)
                                 else:
                                     aux_loss = torch.nn.functional.binary_cross_entropy_with_logits(prediction, target)
-                                loss = loss + 0.15 * aux_loss
+                                aux_weight = .5 if v9_joint_loss and name == 'fault_14d' else .15
+                                loss = loss + aux_weight * aux_loss
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
                     optimizer.step()

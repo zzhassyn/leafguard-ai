@@ -1,0 +1,14 @@
+extends: ml_config.yaml
+paths:
+  candidate_artifacts_dir: .cache/v9/peer_pipeline/artifacts
+features:
+  use_same_date_peers: true
+models:
+  nn_architectures: [tcn_gru_attention, multiscale_resnet]
+  nn_seeds: [42, 95]
+  nn_seq_len: 24
+  nn_epochs: 16
+  nn_hidden_dim: 64
+  nn_multi_horizon: true
+  nn_swa: true
+  nn_v9_joint_loss: true
