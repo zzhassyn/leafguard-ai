@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from src.explain import build_fact_json, compute_shap_top_factors, render_deterministic_bilingual_explanation
+from src.fault_specialist import refine_fault_families
 from src.models_gbdt import apply_fault_mask
 from src.postprocess import compute_causal_obs_days
 from src.schema import ResolvedSchema, merge_assets
@@ -83,6 +84,9 @@ def predict_dataframe(
             r_preds['temporal_nn'] = nn_r
             f_preds['temporal_nn'] = apply_fault_mask(nn_f, test_atypes, mask_map)
 
+    specialist = bundle.get('tri_fault_specialist')
+    if specialist is not None:
+        f_preds = refine_fault_families(f_preds, specialist, test_df, history_df, test_atypes, mask_map)
     obs_days = compute_causal_obs_days(test_df, schema.col("asset_id"), schema.col("date"), history_df=history_df)
     final_risk, final_faults, blended_fault_probs = postproc.transform(
         r_preds,

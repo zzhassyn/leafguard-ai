@@ -9,15 +9,14 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
 import statistics
 import sys
 import time
-from typing import Any
-
-import pandas as pd
+from typing import TYPE_CHECKING, Any
 
 # Also support `python llm/eval_live_gguf.py` from any working directory.
 _SCRIPT_ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +24,13 @@ if str(_SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_ROOT))
 
 from llm.guardrail import verify_numeric_grounding
-from llm.inference_local import LocalExplainerEngine, REPO_ROOT
-from src.explain import build_fact_json
-from src.schema import ResolvedSchema
+
+if TYPE_CHECKING:
+    import pandas as pd
+    from llm.inference_local import LocalExplainerEngine
+    from src.schema import ResolvedSchema
+
+REPO_ROOT = _SCRIPT_ROOT
 
 QUESTIONS = {"ru": "Какие датчики сильнее всего отклонились от нормы?",
              "kk": "Бригада нені тексеруі керек?"}
@@ -35,6 +38,8 @@ QUESTIONS = {"ru": "Какие датчики сильнее всего откл
 
 def select_high_risk_assets(rows: pd.DataFrame, sample_size: int = 10) -> pd.DataFrame:
     """Pick each asset's maximum-risk row, then the highest-risk assets."""
+    import pandas as pd
+
     if sample_size < 1:
         raise ValueError("sample_size must be positive")
     required = {"asset_id", "risk_7d"}
@@ -88,6 +93,9 @@ def _anonymize_example(text: str, fact: dict[str, Any]) -> str:
 def evaluate_assets(engine: LocalExplainerEngine, rows: pd.DataFrame, schema: ResolvedSchema,
                     *, progress: bool = False) -> dict[str, Any]:
     """Evaluate already-selected rows with real fact construction and inference."""
+    import pandas as pd
+    from src.explain import build_fact_json
+
     before = _public_status(engine)
     samples = []
     all_calls = []
@@ -215,6 +223,10 @@ def render_markdown(report: dict[str, Any]) -> str:
                                  for lang, passed in call["returned_passed"].items())
             lines.append(f"| {sample['sample_id']} | {call['mode']}/{' + '.join(call['languages'])} | "
                          f"{call['latency_ms']} | {raw} | {returned} | {call['retried']} | {call['fallback_used']} |")
+    selection = report['selection']
+    if selection.get('ui_bundle_sha256'):
+        lines.extend(['', f"UI artifact SHA-256: `{selection['ui_bundle_sha256']}`.",
+                      f"Saved CV protocol: `{selection['oof_protocol'] or 'unavailable'}`."])
     if "load_latency_ms" in report:
         lines.extend(["", f"Model load latency: {report['load_latency_ms']} ms."])
     lines.extend(["", "## Anonymized returned-answer example", "",
@@ -238,13 +250,26 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "docs")
     parser.add_argument("--max-tokens", type=int, default=768)
     args = parser.parse_args()
-    rows = pd.read_parquet(args.artifacts / "ui_bundle.parquet")
+    # Initialize the parquet runtime before pandas on Windows. This also keeps
+    # native extensions out of the argparse-only --help path.
+    import pyarrow.parquet as parquet
+    from llm.inference_local import LocalExplainerEngine
+    from src.schema import ResolvedSchema
+
+    ui_path = args.artifacts / "ui_bundle.parquet"
+    with ui_path.open('rb') as file:
+        ui_sha256 = hashlib.file_digest(file, 'sha256').hexdigest()
+    summary_path = args.artifacts / 'cv_summary.json'
+    protocol = (json.loads(summary_path.read_text(encoding='utf-8')).get('oof_protocol')
+                if summary_path.is_file() else None)
+    rows = parquet.read_table(ui_path).to_pandas()
     schema = ResolvedSchema.from_dict(json.loads((args.artifacts / "ui_schema.json").read_text(encoding="utf-8")))
     selected = select_high_risk_assets(rows, args.sample_size)
     started = time.perf_counter()
     engine = LocalExplainerEngine(gguf_path=args.gguf, max_tokens=args.max_tokens, temperature=0.0)
     load_latency_ms = round((time.perf_counter() - started) * 1000, 2)
     report = evaluate_assets(engine, selected, schema, progress=True)
+    report['selection'].update(ui_bundle_sha256=ui_sha256, oof_protocol=protocol)
     report["load_latency_ms"] = load_latency_ms
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "llm_grounding_report.json").write_text(

@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from src.error_analysis import analyze_oof
+from src.fault_specialist import TriFaultSpecialist, refine_fault_families
 from src.features import CausalFeatureEngine
 from src.models_gbdt import apply_fault_mask, compute_asset_type_fault_mask, fit_gbdt_fold
 from src.models_nn import TORCH_AVAILABLE, fit_temporal_nn_fold
@@ -77,6 +78,7 @@ def train_pipeline(
         cfg['models']['realmlp_seeds'] = [42]
         cfg['models']['nn_seeds'] = [42]
         cfg['models']['nn_architectures'] = ['tcn_gru_attention']
+        cfg['models']['tri_fast'] = True
         cfg["validation"]["n_temporal_folds"] = 3
         cv_base_cfg = copy.deepcopy(cfg)
         if tuned:
@@ -209,6 +211,13 @@ def train_pipeline(
                     r_preds['temporal_nn'] = nn_r
                     f_preds['temporal_nn'] = apply_fault_mask(nn_f, va_atypes, mask_map)
             del nn_model
+            _release_memory()
+
+        if fold_cfg.get('models', {}).get('use_tri_fault_specialist', True):
+            specialist = TriFaultSpecialist.fit(tr_df, y_tr, schema, fold_cfg, seed + fold.fold_id)
+            if specialist is not None:
+                f_preds = refine_fault_families(f_preds, specialist, va_df, tr_df, va_atypes, mask_map)
+            del specialist
             _release_memory()
 
         oof_indices.append(fold.val_idx)
@@ -358,6 +367,8 @@ def train_pipeline(
     final_fe = CausalFeatureEngine(schema=schema, cfg=cfg)
     X_full, _ = final_fe.fit_transform(train_df, seed=seed)
     final_mask_map = compute_asset_type_fault_mask(train_df, schema)
+    final_specialist = (TriFaultSpecialist.fit(train_df, y_all_str, schema, cfg, seed)
+                        if cfg.get('models', {}).get('use_tri_fault_specialist', True) else None)
     final_gbdt = fit_gbdt_fold(X_full, y_all_str, None, None, schema, cfg, train_df_meta=train_df)
     _release_memory()
 
@@ -387,6 +398,7 @@ def train_pipeline(
         "feature_engine": final_fe,
         "mask_map": final_mask_map,
         "gbdt_models": final_gbdt,
+        "tri_fault_specialist": final_specialist,
         "sota_models": final_sota,
         "nn_model": final_nn,
         "postproc": postproc,

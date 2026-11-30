@@ -167,7 +167,15 @@ class _LocalTabICLHead:
                         self._model._build_inference_config()
             except Exception as exc:
                 LOGGER.debug("TabICL offload override skipped: %s", exc)
-        proba = np.asarray(self._model.predict_proba(X), dtype=np.float64)
+        self._model.batch_size = 2
+        parts = []
+        for start in range(0, len(X), 3000):
+            try:
+                chunk = np.ascontiguousarray(X[start:start + 3000])
+                parts.append(np.asarray(self._model.predict_proba(chunk), dtype=np.float64))
+            finally:
+                torch.cuda.empty_cache()
+        proba = np.vstack(parts) if parts else np.empty((0, len(self.classes_)))
         shift = getattr(self, "prior_log_odds_shift", None)
         if shift is not None and len(shift) == proba.shape[1]:
             log_p = np.log(np.clip(proba, 1e-12, 1.0)) + np.asarray(shift, dtype=np.float64)[None, :]

@@ -1,10 +1,14 @@
 # LeafGuard AI · Predictive Maintenance · Семей
 
+> **Demo Video (Google Drive)** — `[ВСТАВИТЬ ССЫЛКУ GOOGLE DRIVE]` · [сценарий 2:55](docs/demo_script_3min_ru.md) · [презентация PDF](docs/LeafGuard_Pitch_Deck.pdf) · [карточка для сдачи](docs/astanahub_submission.md).
+>
+> **Стресс-тесты.** У контрольной модели LightGBM + Tri-Fault AP снизился с 0.781 до 0.729 при пропуске 15% показаний и до 0.659 при пропуске 30%. При росте нагрузки на 15% AP снизился до 0.645. На UCI AI4I добавленные физические признаки ухудшили AP с 0.407 до 0.264. [Все шесть сценариев и внешние проверки](docs/stress_test_report.md).
+
 ## Executive Summary
 
 LeafGuard помогает сменному мастеру выбрать агрегаты для осмотра: **риск отказа на 7 дней**, один из **семи классов неисправности**, график «факт против ожидаемой нормы», SHAP, чек-лист и объяснения **RU/KZ**. Дашборд, чат инженера, Telegram и печатный наряд используют одни вычисленные факты. Данные и AI-инференс остаются локальными; платные LLM API не нужны.
 
-**V6-GRAND FINAL METRICS (audited, strictly causal, zero leakage):** **AP = `0.87372`** (`known = 0.87723` · **`unseen = 0.85961`**) · **fault-only macro-F1 = `0.98123`** (`known = 0.99192` · **`unseen = 0.94286`** · `bearing_wear`/`imbalance`/`misalignment`/`cavitation` = `1.0000`, `winding_overheat` = `0.9823`, `lubrication_loss` = `0.9551`, `overload` = `0.9312`). GPU-инструкции: [V4-MAX on Brev](docs/brev_v4_max.md).
+**Сохранённый V6-GRAND, четыре временных OOF-фолда.** **AP = `0.87372`** (`known = 0.87723`, **`unseen = 0.85961`**, `pump = 0.83869`). **Fault-only macro-F1 = `0.98123`** (`known = 0.99192`, **`unseen = 0.94286`**, 14 ошибок из 844). В итоговом CSV 12 000 строк, средний риск `0.01931`, максимум `0.9986`, 287 строк с риском ≥0.30 и 189 с риском ≥0.65.
 
 ## Local Reproduction · воспроизводимость
 
@@ -19,11 +23,15 @@ uv pip install --python .venv\Scripts\python.exe "torch>=2.4" "pytabkit>=1.8"
 
 Приватно разместите официальные `train.csv`, `test.csv` и опциональный `assets.csv` в `data/`. Валидатор организаторов — `starter/validate.py`. Отсутствующие метаданные/датчики обрабатываются, но могут ухудшить качество.
 
-**Одна команда: EDA → temporal/unseen CV → обучение → прогноз → официальный валидатор.** Выполняйте после действующего запуска либо в отдельной рабочей копии:
+**Одна команда для нового набора.** EDA, временная CV, обучение, прогноз и официальный валидатор. По умолчанию результат сохраняется в `.cache/pipeline_candidate/artifacts/`, включая `predictions.csv` кандидата.
 
 ```powershell
 .\.venv\Scripts\python.exe run_pipeline.py --data-dir data --starter-dir starter
 ```
+
+Кандидат использует физическую маску и fold-local Tri-Fault с коротким и длинным окном для классификации. Он обучается по заданной конфигурации без массивов из `artifacts/v6_spec/*.npz`. Сохранённый V6-GRAND использует дополнительное объединение предобученных семейств в `scripts/promote_v6_grand.py`. Для TabICL используется локальный checkpoint, `batch_size=2` и чанки до 3 000 строк на RTX 3050. CPU поддерживает специалиста без TabICL.
+
+Локальная проверка CLI прошла на 4 500 train-строках и 32 перемешанных test-строках с 26 колонками, новыми ID и цехом. Конфигурация для проверки использовала LightGBM и Tri-Fault CPU, четыре фолда и пустой каталог артефактов. Валидатор принял все прогнозы, исходный порядок строк сохранился.
 
 Отдельная проверка уже готового результата и безопасная проверка конфигурации:
 
@@ -37,7 +45,7 @@ uv pip install --python .venv\Scripts\python.exe "torch>=2.4" "pytabkit>=1.8"
 ## Anti-Leakage Architecture
 
 - **Expanding temporal CV:** train предшествует validation, между ними 7-дневный embargo. Около 20% агрегатов удерживаются целиком со стратификацией по типу; naturally unseen помечаются по фактическому train-фолду.
-- Нормы здорового режима, категории, скейлеры и fault masks обучаются только внутри train-фолда. `asset_id`, `row_id`, workshop и дополнительные алиасы ID/target не становятся модельными признаками.
+- Нормы здорового режима, категории, скейлеры и Tri-Fault обучаются внутри train-фолда. Маска исключает кавитацию у известных типов без насоса и перегрев обмотки у редуктора. Потеря смазки у редуктора и перегрузка насоса сохраняются допустимыми независимо от частоты в train. Идентификаторы и цех не становятся признаками.
 - Rolling/EWM, slopes, CUSUM и персональные отклонения используют только наблюдения **≤ текущей даты**, отдельно по агрегату и ремонтному циклу. История фильтруется по первой целевой дате каждого агрегата; исходный порядок строк восстанавливается.
 - Ремонтные границы учитывают пропуски дней/счётчиков. Missing counter не превращается в нулевой. Превентивный ремонт не считается автоматически датой отказа для NN auxiliary labels.
 - В V4 постобработка cross-fitted; внешние validation labels не выбирают NN-эпохи/SWA. Исторические V2/V3 выбирали постобработку по общим OOF-меткам: их старые оценки оптимистичны.
@@ -68,7 +76,7 @@ AP характеризует ранжирование риска. Официа�
 | V5-GRAND Ensemble | `0.87192` | `0.87690` | `0.85006` | `0.96951` |
 | **V6-GRAND Ensemble (финальный `predictions.csv`)** | **`0.87372`** | **`0.87723`** | **`0.85961`** | **`0.98123`** |
 
-Baseline — исторически записанная оценка на train; отдельного baseline summary сейчас нет. Для V1 нет полного аудита постобработки, V2/V3 выбирали постобработку по общим OOF-меткам. Финальный **V6-GRAND Ensemble** объединяет V4-MAX (`configs/ml_config_brev_max.yaml`), V5-ULTRA (`configs/ml_config_v5_ultra.yaml` — unconditioned overload/RPM-slip нормы, чистое кавитационное давление, 7 физических каналов и RUL-часы) и V6-SPECIALISTS (`scripts/train_v6_specialists.py` — нестратифицированный Multi-Bag `TabICL` на gain-отобранных Top-120 V5-фичах) с asset-type-aware `PumpSplit`, строго каузальным repair-aware EWM (`α = 0.45`) и монотонным Platt-калибратором; для `fault_type` используется строго каузальный type-agnostic Mechanical/Electro `Tri-Fault` специалист (`CatBoost + HGB + LogReg + TabICL`) с cold-start snapshot-роутингом и физической маской без подгонки множителей (`14` ошибок из `844`, `4/7` классов = `1.0000`; офлайн-промоушен: `scripts/promote_v6_grand.py`, валидация через `starter/validate.py` → `OK!`).
+Baseline — исторически записанная оценка на train. Для V1 нет полного аудита постобработки, V2/V3 выбирали постобработку по общим OOF-меткам. Финальный **V6-GRAND** объединяет V4-MAX, V5-ULTRA и V6-SPECIALISTS с `PumpSplit`, каузальным EWM в рамках ремонтного цикла (`α = 0.45`) и монотонной Platt-калибровкой. Для классов используется Mechanical/Electro `Tri-Fault` (`CatBoost + HGB + LogReg + TabICL`) с короткими окнами при старте и физической маской. У четырёх из семи классов F1 = `1.0000` на строках с отказом. Сценарий продвижения [сохранённого ансамбля](scripts/promote_v6_grand.py) использует предобученные семейства и публикует OOF-диагностику выбранной конфигурации. Внешняя независимая оценка полного ансамбля остаётся открытой.
 
 ## Soup RU/KZ Fine-Tuning + Numeric Guardrail
 
@@ -91,7 +99,7 @@ Windows loader может использовать уже установленн
 Каждое возвращённое объяснение/чат проходит `llm/guardrail.py` и проверку скрипта/формата (`_is_valid_chat_response`, защита от raw JSON и CJK-утечек, проверка казахского алфавита для `kk`). Неизвестное число → один stricter retry → deterministic fallback. Даты/ID не расширяют числовой допуск измерений; проверяется и fallback. `guardrail_status` содержит источник, outcome, rejected/retry/fallback сведения. Числовое совпадение с допуском и разрешёнными константами не доказывает правильность причин, единиц или рекомендаций.
 
 <!-- LIVE_GGUF_SUMMARY_START -->
-Live Top-10 RU/KZ evaluation (`soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf`, `gpu_offload`, `n_gpu_layers=-1`, 30 calls / 40 language checks): **100.0% (40/40) returned language numeric pass**, **100.0% (30/30) raw candidate numeric pass** (100.0% first-attempt), **0 retries (0.0%)**, **0 deterministic fallbacks (0.0%)**, **0 generation errors**, median latency `12.1 s`. See [docs/llm_grounding_report.md](docs/llm_grounding_report.md) for full per-sample breakdown and anonymized native RU/KZ examples.
+На десяти самых рискованных агрегатах из актуального V6 UI-кэша локальная GGUF V2 на RTX 3050 прошла числовую сверку в **30/30 генерациях с первой попытки** и **40/40 итоговых проверках RU/KZ**. Повторов, подстановок шаблона и ошибок генерации — 0. Медиана задержки `18.8 с`. Хеш кэша, задержки и примеры ответов приведены в [отчёте](docs/llm_grounding_report.md).
 <!-- LIVE_GGUF_SUMMARY_END -->
 
 ```powershell
@@ -117,13 +125,16 @@ AI badge показывает активный backend и наблюдаемую
 - RU: **«Какие датчики сильнее всего отклонились от нормы?»**
 - KZ: **«Бригада нені тексеруі керек?»**
 
-Готовые кадры, реплики и тайминг: [сценарий на 180 секунд](docs/demo_script_3min_ru.md). Перед записью прогрейте модель/вопросы: native latency зависит от CPU/GPU/retries. Telegram опционален: локально задайте `TELEGRAM_BOT_TOKEN`, запустите `.venv\Scripts\python.exe -m app.tg_bot`; команды `/top [YYYY-MM-DD]`, `/asset ID [YYYY-MM-DD]`. Offline handler/formatting/PNG тесты не требуют токена.
+Кадры, реплики и тайминг собраны в [сценарии на 175 секунд](docs/demo_script_3min_ru.md). Перед записью прогрейте модель и проверьте оба вопроса. Для Telegram локально задайте `TELEGRAM_BOT_TOKEN` и запустите `.venv\Scripts\python.exe -m app.tg_bot`. Команды `/top [YYYY-MM-DD]` и `/asset ID [YYYY-MM-DD]` покрыты тестами без токена.
 
-## Presentation Charts · обновление после V4
+## Presentation Charts · V6-GRAND
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\make_pitch_charts.py
+.\.venv\Scripts\python.exe scripts\run_stress_tests.py
 ```
+
+Слайды используют графики [прогресса ML](docs/charts/ml_progression.png), [по классам](docs/charts/per_class_f1.png), [ошибок](docs/charts/error_reduction.png), [LLM V1/V2](docs/charts/llm_grounding_v1_v2.png) и [стресс-тестов](docs/charts/stress_test_robustness.png).
 
 Генератор читает CV summaries и производный UI-кэш, не запускает модели и не читает raw CSV. `artifacts/v4_max/cv_summary.json` подхватывается автоматически. Missing scores остаются N/A; источники/допущения записаны в `docs/charts/chart_manifest.json`.
 

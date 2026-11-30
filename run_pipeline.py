@@ -39,12 +39,17 @@ def main() -> None:
     paths = cfg.get('paths', {})
     args.data_dir = args.data_dir or paths.get('data_dir', 'data')
     args.starter_dir = args.starter_dir or paths.get('starter_dir', 'starter')
-    args.artifacts_dir = args.artifacts_dir or paths.get('artifacts_dir', 'artifacts')
-    args.out = args.out or paths.get('predictions_out', 'predictions.csv')
+    args.artifacts_dir = args.artifacts_dir or paths.get('candidate_artifacts_dir', '.cache/pipeline_candidate/artifacts')
+    args.out = args.out or str(Path(args.artifacts_dir) / 'predictions.csv')
     if args.dry_run:
         print(json.dumps({**report, 'data_dir': args.data_dir, 'artifacts_dir': args.artifacts_dir,
                           'predictions_out': args.out, 'optuna_best': args.optuna_best}, indent=2))
         return
+    root = Path(__file__).resolve().parent
+    out, artifacts = Path(args.out).resolve(), Path(args.artifacts_dir).resolve()
+    protected = (root / 'predictions.csv', root / 'artifacts', root / 'data')
+    if any(path == item or path.is_relative_to(item) for path in (out, artifacts) for item in protected):
+        parser.error('The promoted V6 output is protected. Choose an isolated --out and --artifacts-dir.')
     from src.eda import run_eda
     from src.predict import run_predict_pipeline
     from src.synth_data import generate_synthetic_hackathon_data
@@ -72,7 +77,7 @@ def main() -> None:
         sys.exit(1)
 
     print("\n=== [1/4] EDA & Schema Auto-Resolution ===")
-    run_eda(data_dir, args.config)
+    run_eda(data_dir, args.config, args.artifacts_dir)
 
     print("\n=== [2/4] Strictly Causal Training + Temporal/Unseen CV ===")
     train_pipeline(data_dir=data_dir, cfg_path=args.config, artifacts_dir=args.artifacts_dir, fast=args.fast,
@@ -112,8 +117,14 @@ def main() -> None:
         build_sft_dataset(data_dir=data_dir, artifacts_dir=args.artifacts_dir, out_path="llm/data/train.jsonl")
 
     dashboard = 'uvicorn app.backend:app --host 127.0.0.1 --port 8000'
-    dashboard = (f"$env:LEAFGUARD_CONFIG='{args.config.replace(chr(39), chr(39) * 2)}'; {dashboard}" if os.name == 'nt'
-                 else f'LEAFGUARD_CONFIG={shlex.quote(args.config)} {dashboard}')
+    safe_config = args.config.replace("'", "''")
+    safe_artifacts = str(Path(args.artifacts_dir).resolve())
+    if os.name == 'nt':
+        dashboard = (f"$env:LEAFGUARD_CONFIG='{safe_config}'; "
+                     f"$env:LEAFGUARD_ARTIFACTS='{safe_artifacts.replace(chr(39), chr(39) * 2)}'; {dashboard}")
+    else:
+        dashboard = (f'LEAFGUARD_CONFIG={shlex.quote(args.config)} '
+                     f'LEAFGUARD_ARTIFACTS={shlex.quote(safe_artifacts)} {dashboard}')
     print(
         "\n[DONE] Pipeline completed successfully!\n"
         f"  - Launch Engineer Dashboard: {dashboard}\n"

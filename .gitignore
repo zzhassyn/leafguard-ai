@@ -27,7 +27,7 @@ brev_v4_artifacts.tar.gz
 artifacts/
 models/
 llm/output/
-llm/data/*.jsonl
+llm/data/
 *.gguf
 *.bin
 *.safetensors

@@ -69,6 +69,9 @@ models:
   use_temporal_nn: true
   use_realmlp: true
   use_tabpfn: false   # Optional: set true only if TABPFN_TOKEN is configured locally
+  use_tri_fault_specialist: true
+  tri_use_tabicl: true  # Optional GPU head. Uses only this local checkpoint.
+  tabicl_model_path: artifacts/pretrained/tabicl.ckpt
   realmlp_epochs: 24
   nn_seq_len: 21
   nn_epochs: 16
@@ -76,7 +79,7 @@ models:
   nn_lr: 0.0015
   gbdt_seeds: [42, 2026]
   calibrate_risk: true
-  use_l2_temporal_stacker: true
+  use_l2_temporal_stacker: false
 
 llm:
   gguf_path: llm/output/leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf

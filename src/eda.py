@@ -10,7 +10,8 @@ from src.schema import merge_assets, resolve_schema
 from src.utils import ensure_dir, load_config, save_json
 
 
-def run_eda(data_dir: str | Path, cfg_path: str | Path = "configs/ml_config.yaml") -> dict:
+def run_eda(data_dir: str | Path, cfg_path: str | Path = "configs/ml_config.yaml",
+            artifacts_dir: str | Path | None = None) -> dict:
     cfg = load_config(cfg_path)
     data_dir = Path(data_dir)
     train_df = pd.read_csv(data_dir / "train.csv")
@@ -72,7 +73,7 @@ def run_eda(data_dir: str | Path, cfg_path: str | Path = "configs/ml_config.yaml
         report["test_workshops"] = sorted(test_m[ws_col].dropna().astype(str).unique().tolist())
         report["unseen_workshops"] = sorted(set(report["test_workshops"]) - set(report["train_workshops"]))
 
-    out_dir = ensure_dir(cfg["paths"]["artifacts_dir"])
+    out_dir = ensure_dir(artifacts_dir or cfg["paths"]["artifacts_dir"])
     save_json(report, out_dir / "eda_report.json")
 
     print("=== LEAFGUARD EDA SUMMARY ===")

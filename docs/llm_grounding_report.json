@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-29T20:04:17.230607+00:00",
+  "generated_at_utc": "2026-11-30T09:09:33.645366+00:00",
   "evaluation_completed": true,
   "native_exercised": true,
   "selection": {
@@ -8,7 +8,9 @@
     "languages": [
       "ru",
       "kk"
-    ]
+    ],
+    "ui_bundle_sha256": "fcda2370cbe76c49a0e15b835328900ec5c9df0df302503fb913967479a2ff7a",
+    "oof_protocol": "strictly_causal_4fold_temporal_unseen_v6_grand"
   },
   "scope": "Numeric grounding only; rounding tolerance and approved domain constants apply. These observations do not measure semantic correctness or guarantee future responses.",
   "privacy": "Anonymous sample IDs, metrics and one anonymized returned-answer example; no source rows, fact JSON, prompts or raw generated candidates.",
@@ -70,9 +72,9 @@
     "fallback_calls": 0,
     "fallback_rate": 0.0,
     "latency_ms": {
-      "median": 12100.86,
-      "mean": 13710.58,
-      "max": 28464.02
+      "median": 18793.94,
+      "mean": 20398.82,
+      "max": 28222.3
     }
   },
   "samples": [
@@ -85,7 +87,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 28464.02,
+          "latency_ms": 27044.85,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -99,7 +101,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 28458.11,
+              "latency_ms": 27033.37,
               "generation_error": false
             }
           ],
@@ -114,7 +116,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 16269.3,
+          "latency_ms": 15168.94,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -127,7 +129,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 16266.41,
+              "latency_ms": 15164.94,
               "generation_error": false
             }
           ],
@@ -142,7 +144,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 20583.32,
+          "latency_ms": 18378.71,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -155,7 +157,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 20582.16,
+              "latency_ms": 18371.41,
               "generation_error": false
             }
           ],
@@ -176,7 +178,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 27001.92,
+          "latency_ms": 26484.99,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -190,7 +192,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 26998.64,
+              "latency_ms": 26466.43,
               "generation_error": false
             }
           ],
@@ -205,7 +207,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 16116.92,
+          "latency_ms": 15492.41,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -218,7 +220,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 16115.67,
+              "latency_ms": 15484.57,
               "generation_error": false
             }
           ],
@@ -233,7 +235,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 20232.42,
+          "latency_ms": 17370.61,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -246,7 +248,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 20231.24,
+              "latency_ms": 17363.48,
               "generation_error": false
             }
           ],
@@ -267,7 +269,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 26883.13,
+          "latency_ms": 25937.59,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -281,7 +283,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 26880.08,
+              "latency_ms": 25911.34,
               "generation_error": false
             }
           ],
@@ -296,7 +298,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 16400.95,
+          "latency_ms": 15403.18,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -309,7 +311,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 16399.74,
+              "latency_ms": 15392.03,
               "generation_error": false
             }
           ],
@@ -324,7 +326,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 21108.36,
+          "latency_ms": 19026.32,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -337,7 +339,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 21107.19,
+              "latency_ms": 19018.0,
               "generation_error": false
             }
           ],
@@ -358,7 +360,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 25347.83,
+          "latency_ms": 27095.79,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -372,7 +374,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 25344.73,
+              "latency_ms": 27080.58,
               "generation_error": false
             }
           ],
@@ -387,7 +389,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 20870.04,
+          "latency_ms": 15784.06,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -400,7 +402,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 20868.77,
+              "latency_ms": 15779.46,
               "generation_error": false
             }
           ],
@@ -415,7 +417,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 12406.0,
+          "latency_ms": 19085.87,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -428,7 +430,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12404.92,
+              "latency_ms": 19079.53,
               "generation_error": false
             }
           ],
@@ -449,7 +451,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 12122.16,
+          "latency_ms": 27163.88,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -463,7 +465,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12117.11,
+              "latency_ms": 27148.23,
               "generation_error": false
             }
           ],
@@ -478,7 +480,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 7100.68,
+          "latency_ms": 16000.74,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -491,7 +493,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 7099.41,
+              "latency_ms": 15998.02,
               "generation_error": false
             }
           ],
@@ -506,7 +508,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 8579.56,
+          "latency_ms": 18900.73,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -519,7 +521,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 8578.61,
+              "latency_ms": 18898.48,
               "generation_error": false
             }
           ],
@@ -540,7 +542,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 12257.06,
+          "latency_ms": 28222.3,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -554,7 +556,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12253.86,
+              "latency_ms": 28216.66,
               "generation_error": false
             }
           ],
@@ -569,7 +571,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 6963.15,
+          "latency_ms": 16261.0,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -582,7 +584,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 6962.2,
+              "latency_ms": 16258.79,
               "generation_error": false
             }
           ],
@@ -597,7 +599,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 7322.14,
+          "latency_ms": 18868.4,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -610,7 +612,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 7321.21,
+              "latency_ms": 18866.06,
               "generation_error": false
             }
           ],
@@ -631,7 +633,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 12184.79,
+          "latency_ms": 28099.14,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -645,7 +647,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12182.21,
+              "latency_ms": 28094.78,
               "generation_error": false
             }
           ],
@@ -660,7 +662,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 6914.38,
+          "latency_ms": 16282.14,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -673,7 +675,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 6913.43,
+              "latency_ms": 16280.54,
               "generation_error": false
             }
           ],
@@ -688,7 +690,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 8056.06,
+          "latency_ms": 17179.87,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -701,7 +703,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 8055.07,
+              "latency_ms": 17178.71,
               "generation_error": false
             }
           ],
@@ -722,7 +724,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 12045.16,
+          "latency_ms": 28107.54,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -736,7 +738,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12042.45,
+              "latency_ms": 28103.55,
               "generation_error": false
             }
           ],
@@ -751,7 +753,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 6816.56,
+          "latency_ms": 16096.94,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -764,7 +766,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 6815.59,
+              "latency_ms": 16095.54,
               "generation_error": false
             }
           ],
@@ -779,7 +781,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 8023.18,
+          "latency_ms": 20041.91,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -792,7 +794,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 8022.24,
+              "latency_ms": 20040.6,
               "generation_error": false
             }
           ],
@@ -813,7 +815,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 12079.57,
+          "latency_ms": 25408.65,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -827,7 +829,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 12077.02,
+              "latency_ms": 25395.78,
               "generation_error": false
             }
           ],
@@ -842,7 +844,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 6922.94,
+          "latency_ms": 14535.66,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -855,7 +857,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 6921.97,
+              "latency_ms": 14528.39,
               "generation_error": false
             }
           ],
@@ -870,7 +872,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 7246.44,
+          "latency_ms": 17511.18,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -883,7 +885,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 7245.55,
+              "latency_ms": 17504.28,
               "generation_error": false
             }
           ],
@@ -904,7 +906,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 10972.92,
+          "latency_ms": 26806.11,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -918,7 +920,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 10970.45,
+              "latency_ms": 26786.48,
               "generation_error": false
             }
           ],
@@ -933,7 +935,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 6326.69,
+          "latency_ms": 15485.49,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -946,7 +948,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 6325.58,
+              "latency_ms": 15480.24,
               "generation_error": false
             }
           ],
@@ -961,7 +963,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 7699.72,
+          "latency_ms": 18719.49,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -974,7 +976,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 7698.84,
+              "latency_ms": 18712.72,
               "generation_error": false
             }
           ],
@@ -1018,5 +1020,5 @@
       }
     }
   },
-  "load_latency_ms": 8654.2
+  "load_latency_ms": 6624.22
 }

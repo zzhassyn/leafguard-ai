@@ -113,25 +113,20 @@ def compute_asset_type_fault_mask(
     train_df: pd.DataFrame,
     schema: ResolvedSchema,
 ) -> dict[str, np.ndarray]:
-    """Learn empirical feasibility mask P(fault_c | asset_type) from train_df.
+    """Return V6 feasibility rules. ``train_df`` is retained for caller compatibility."""
+    return physical_fault_mask(schema.fault_classes)
 
-    If a fault class (e.g., cavitation) NEVER occurs for an asset type (e.g., motor/fan/gearbox),
-    its mask is 0.0 for that type — eliminating physically impossible false alarms!
-    """
-    atype_col = schema.col("asset_type")
-    target_col = schema.col("target")
-    classes = schema.fault_classes
-    mask_map: dict[str, np.ndarray] = {}
-    if not atype_col or atype_col not in train_df.columns:
-        return mask_map
 
-    for atype, grp in train_df.groupby(train_df[atype_col].astype(str)):
-        counts = grp[target_col].astype(str).value_counts()
-        m = np.array([1.0 if counts.get(c, 0) > 0 else 0.0 for c in classes], dtype=np.float64)
-        if m.sum() == 0:
-            m[:] = 1.0
-        mask_map[str(atype)] = m
-    return mask_map
+def physical_fault_mask(classes: list[str]) -> dict[str, np.ndarray]:
+    return {
+        kind: np.array([fault not in blocked for fault in classes], dtype=np.float64)
+        for kind, blocked in {
+            "gearbox": {"cavitation", "winding_overheat"},
+            "fan": {"cavitation"},
+            "motor": {"cavitation"},
+            "pump": set(),
+        }.items()
+    }
 
 
 def apply_fault_mask(
@@ -142,7 +137,7 @@ def apply_fault_mask(
     if not mask_map:
         return probs
     out = probs.copy()
-    atypes = np.asarray(asset_types, dtype=str)
+    atypes = np.char.lower(np.char.strip(np.asarray(asset_types, dtype=str)))
     for atype, m in mask_map.items():
         idx = atypes == atype
         if np.any(idx):
@@ -151,6 +146,8 @@ def apply_fault_mask(
             valid = row_sums[:, 0] > 1e-12
             out_idx = np.flatnonzero(idx)
             out[out_idx[valid]] /= row_sums[valid]
+            if not valid.all() and m.sum() > 0:
+                out[out_idx[~valid]] = m / m.sum()
     return out
 
 
@@ -195,10 +192,12 @@ class GBDTFoldModels:
                 models = m if isinstance(m, (list, tuple)) else [m]
                 out[:, j] = np.clip(np.mean([model.predict(X) for model in models], axis=0), 1e-5, 1.0 - 1e-5)
                 valid_types = getattr(self, "ovr_fault_asset_types", {}).get(cname)
-                if valid_types:
+                if valid_types and not getattr(self, 'ovr_uses_physical_feasibility', False):
                     out[~np.isin(np.asarray(asset_types, dtype=str), valid_types), j] = 1e-5
+        if getattr(self, 'ovr_uses_physical_feasibility', False):
+            mask_map = physical_fault_mask(self.fault_classes)
         if mask_map:
-            atypes = np.asarray(asset_types, dtype=str)
+            atypes = np.char.lower(np.char.strip(np.asarray(asset_types, dtype=str)))
             for atype, m_vec in mask_map.items():
                 idx = atypes == atype
                 if np.any(idx):
@@ -316,6 +315,7 @@ def fit_gbdt_fold(
     spw = min(20.0, float(np.sqrt((1.0 - pos_rate) / pos_rate)))
     bundle = GBDTFoldModels(fault_classes=faults, all_classes=all_classes,
                             snapshot_columns=select_snapshot_columns(list(X_train.columns)))
+    bundle.ovr_uses_physical_feasibility = True
 
     lgb_base = dict(learning_rate=.03, num_leaves=31, max_depth=6, min_child_samples=35,
                     subsample=.8, subsample_freq=1, colsample_bytree=.55,
@@ -426,16 +426,20 @@ def fit_gbdt_fold(
                         ]
             if m_cfg.get("use_lgbm", True):
                 type_col = schema.col("asset_type")
-                types = train_df_meta[type_col].astype(str).to_numpy() if type_col and type_col in train_df_meta else None
+                types = train_df_meta[type_col].astype(str).str.strip().str.lower().to_numpy() if type_col and type_col in train_df_meta else None
+                feasibility = compute_asset_type_fault_mask(train_df_meta, schema)
                 for index, fault in enumerate(faults):
                     positive = y_train_str == fault
                     if int(positive.sum()) < 8:
                         continue
                     target, _ = build_smooth_proximity_target(train_df_meta,
                         np.where(positive, fault, schema.healthy_label), schema, sharp=True)
-                    valid_types = sorted(set(types[positive])) if types is not None else []
+                    valid_types = (sorted(kind for kind in set(types)
+                                          if kind not in feasibility or feasibility[kind][index])
+                                   if types is not None else [])
                     mask = np.isin(types, valid_types) if types is not None else np.ones(len(X_train), dtype=bool)
-                    # Never broaden a rare physically compatible type into unrelated types.
+                    if not np.any(positive & mask):
+                        continue
                     bundle.ovr_fault_models[fault] = train_bag("lgbm", f"ovr_{fault}", target[mask],
                         X=X_train.iloc[mask], offset=100 + index, n_estimators=420,
                         learning_rate=.032, num_leaves=23, max_depth=5,
