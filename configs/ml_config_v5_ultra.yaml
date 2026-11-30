@@ -1,0 +1,66 @@
+# V5-ULTRA: Causal V5 Physics (Unconditioned Overload + Pure Cavitation + RUL Clocks)
+# + Snapshot Multi-Family (LGBM/XGB/CatBoost/RealMLP/TabM/TabICL)
+# + Stratified Hard-Negative Multi-View TabICL + Bayes Horizon Factorization.
+extends: ml_config.yaml
+seed: 42
+paths:
+  artifacts_dir: artifacts/v5_ultra
+  predictions_out: artifacts/v5_ultra/predictions.csv
+validation:
+  n_temporal_folds: 4
+  embargo_days: 7
+  unseen_asset_fraction: 0.20
+  macro_f1_mode: fault_only
+features:
+  rolling_windows: [3, 7, 14, 21, 35]
+  include_workshop_feature: false
+models:
+  gbdt_seeds: [42, 2026, 3407]
+  use_lgbm: true
+  use_catboost: true
+  use_xgb: true
+  use_snap_xgb: true
+  use_bayes_horizon: true
+  use_snap_fault: true
+  catboost_task_type: GPU
+  catboost_depths: [5, 6, 7]
+  xgb_device: cuda
+  lgbm_params:
+    n_jobs: 12
+  catboost_params:
+    task_type: GPU
+    thread_count: 12
+  xgb_params:
+    device: cuda
+    tree_method: hist
+    n_jobs: 12
+  sota_max_features: 180
+  use_realmlp: true
+  use_snap_realmlp: true
+  realmlp_seeds: [42, 2026, 3407]
+  realmlp_epochs: 48
+  use_tabm: true
+  use_snap_tabm: true
+  tabm_seeds: [42, 2026]
+  tabm_epochs: 48
+  use_tabicl: true
+  use_tabicl_multiview: true
+  tabicl_stratify_hardneg: true
+  tabicl_n_bags: 2
+  tabicl_model_path: artifacts/pretrained/tabicl.ckpt
+  tabicl_n_estimators: 12
+  tabicl_fault_n_estimators: 24
+  tabicl_batch_size: 2
+  tabicl_max_train_rows: 16000
+  tabicl_max_features: 160
+  tabicl_snap_max_features: 160
+  use_tabpfn: false
+  use_temporal_nn: false
+  calibrate_risk: true
+  use_l2_temporal_stacker: true
+  risk_threshold: 0.0
+postprocess:
+  weight_trials: 320
+  optimizer_maxiter: 400
+ui:
+  risk_medium_threshold: 0.30

@@ -6,6 +6,7 @@
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v2_backup\\cv_summary.json",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v3_backup\\cv_summary.json",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v4_max\\cv_summary.json",
+    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v5_ultra\\cv_summary.json",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\cv_summary.json",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_bundle.parquet",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_history_tail.parquet",
@@ -48,100 +49,133 @@
       "source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v4_max\\cv_summary.json",
       "ap": 0.8688173986559729,
       "macro_f1_fault_only": 0.9631029178500341,
-      "scope": "Reported LOFO postprocessing protocol; see provenance audit"
+      "scope": "Reported LOFO/causal OOF postprocessing protocol; see provenance audit"
+    },
+    {
+      "label": "V5",
+      "source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v5_ultra\\cv_summary.json",
+      "ap": 0.8719219183362446,
+      "macro_f1_fault_only": 0.9695107133041466,
+      "scope": "Reported LOFO/causal OOF postprocessing protocol; see provenance audit"
     }
   ],
   "v4_status": "available",
   "metric_definition": "AP as reported in each source (see scope); macro-F1 across seven classes on true fault rows only",
-  "diagnostic_source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v4_max\\cv_summary.json",
-  "diagnostic_label": "V4",
-  "diagnostic_scope": "Reported LOFO postprocessing protocol; see provenance audit",
+  "v5_status": "available",
+  "diagnostic_source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v5_ultra\\cv_summary.json",
+  "diagnostic_label": "V5",
+  "diagnostic_scope": "Reported LOFO/causal OOF postprocessing protocol; see provenance audit",
   "families": [
     {
       "name": "risk_lgbm",
-      "ap_known": 0.83645,
-      "ap_unseen": 0.77355
+      "ap_known": 0.83199,
+      "ap_unseen": 0.77988
     },
     {
       "name": "risk_catboost",
-      "ap_known": 0.84474,
-      "ap_unseen": 0.7204
+      "ap_known": 0.84538,
+      "ap_unseen": 0.71241
     },
     {
       "name": "risk_xgb",
-      "ap_known": 0.81288,
-      "ap_unseen": 0.76401
+      "ap_known": 0.81508,
+      "ap_unseen": 0.77964
     },
     {
       "name": "risk_lgbm_hardneg",
-      "ap_known": 0.83008,
-      "ap_unseen": 0.78077
+      "ap_known": 0.82785,
+      "ap_unseen": 0.78639
     },
     {
       "name": "risk_lgbm_prox",
-      "ap_known": 0.84565,
-      "ap_unseen": 0.80314
+      "ap_known": 0.84316,
+      "ap_unseen": 0.82132
     },
     {
       "name": "risk_snap_lgbm",
-      "ap_known": 0.85258,
-      "ap_unseen": 0.82172
+      "ap_known": 0.85145,
+      "ap_unseen": 0.81602
     },
     {
       "name": "risk_catboost_prox",
-      "ap_known": 0.85378,
-      "ap_unseen": 0.76881
+      "ap_known": 0.85065,
+      "ap_unseen": 0.7853
     },
     {
       "name": "risk_snap_catboost",
-      "ap_known": 0.81084,
-      "ap_unseen": 0.73038
+      "ap_known": 0.82091,
+      "ap_unseen": 0.76884
     },
     {
       "name": "risk_xgb_prox",
-      "ap_known": 0.84342,
-      "ap_unseen": 0.80253
+      "ap_known": 0.84612,
+      "ap_unseen": 0.82056
+    },
+    {
+      "name": "risk_snap_xgb",
+      "ap_known": 0.8497,
+      "ap_unseen": 0.81418
+    },
+    {
+      "name": "risk_bayes_14",
+      "ap_known": 0.83188,
+      "ap_unseen": 0.78531
+    },
+    {
+      "name": "risk_bayes_21",
+      "ap_known": 0.8247,
+      "ap_unseen": 0.75282
     },
     {
       "name": "risk_ovr_max",
-      "ap_known": 0.83439,
-      "ap_unseen": 0.7842
+      "ap_known": 0.82867,
+      "ap_unseen": 0.78823
     },
     {
       "name": "risk_ovr_union",
-      "ap_known": 0.83661,
-      "ap_unseen": 0.78284
+      "ap_known": 0.83092,
+      "ap_unseen": 0.78221
     },
     {
       "name": "risk_realmlp_prox",
-      "ap_known": 0.84186,
-      "ap_unseen": 0.82901
+      "ap_known": 0.83952,
+      "ap_unseen": 0.83401
+    },
+    {
+      "name": "risk_tabm_prox",
+      "ap_known": 0.79666,
+      "ap_unseen": 0.73631
+    },
+    {
+      "name": "risk_snap_realmlp",
+      "ap_known": 0.84601,
+      "ap_unseen": 0.79241
+    },
+    {
+      "name": "risk_snap_tabm",
+      "ap_known": 0.82286,
+      "ap_unseen": 0.76645
     },
     {
       "name": "risk_tabicl_risk",
-      "ap_known": 0.86421,
-      "ap_unseen": 0.80538
+      "ap_known": 0.83152,
+      "ap_unseen": 0.80799
     },
     {
-      "name": "risk_nn_tcn_gru_attention",
-      "ap_known": 0.80214,
-      "ap_unseen": 0.71012
+      "name": "risk_tabicl_joint",
+      "ap_known": 0.83299,
+      "ap_unseen": 0.82844
     },
     {
-      "name": "risk_nn_transformer",
-      "ap_known": 0.80978,
-      "ap_unseen": 0.71126
-    },
-    {
-      "name": "risk_nn_multiscale_resnet",
-      "ap_known": 0.82505,
-      "ap_unseen": 0.73117
+      "name": "risk_snap_tabicl",
+      "ap_known": 0.84356,
+      "ap_unseen": 0.79433
     }
   ],
   "per_fault": [
     {
       "class": "bearing_wear",
-      "f1": 1.0,
+      "f1": 0.9971988795518207,
       "support": 179
     },
     {
@@ -156,17 +190,17 @@
     },
     {
       "class": "winding_overheat",
-      "f1": 0.9652173913043478,
+      "f1": 0.9688888888888889,
       "support": 111
     },
     {
       "class": "lubrication_loss",
-      "f1": 0.9224489795918367,
+      "f1": 0.9372384937238495,
       "support": 122
     },
     {
       "class": "overload",
-      "f1": 0.8540540540540541,
+      "f1": 0.883248730964467,
       "support": 97
     },
     {
@@ -175,11 +209,11 @@
       "support": 61
     }
   ],
-  "per_fault_source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v4_max\\cv_summary.json#error_analysis.fault_only_per_class",
+  "per_fault_source": "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v5_ultra\\cv_summary.json#error_analysis.fault_only_per_class",
   "case_candidate_audit": {
-    "candidate_dates": 184,
-    "examined_dates": 108,
-    "assets_cached": 34,
+    "candidate_dates": 189,
+    "examined_dates": 120,
+    "assets_cached": 35,
     "risk_threshold": 0.65,
     "default_window_days": 35,
     "max_window_days": 90,
@@ -189,7 +223,7 @@
   "case": {
     "asset_id": "A0073",
     "selected_date": "2026-10-11",
-    "selected_risk_7d": 0.874499,
+    "selected_risk_7d": 0.8490938230995481,
     "window_start": "2026-08-24",
     "window_days": 49,
     "window_mode": "extended_to_observed_past_repair",
@@ -366,47 +400,47 @@
       null,
       null,
       null,
-      0.000222,
-      0.000561,
-      0.000522,
-      0.000242,
-      0.000269,
-      0.00021,
-      0.000228,
-      0.00022,
-      0.000159,
-      0.000146,
-      0.000697,
-      0.000346,
-      0.000225,
-      0.000596,
-      0.00063,
-      0.002568,
-      0.00532,
-      0.004571,
-      0.007636,
-      0.002831,
-      0.001881,
-      0.001662,
-      0.001855,
-      0.003416,
-      0.007006,
-      0.010658,
-      0.015569,
-      0.074558,
-      0.172917,
-      0.33641,
-      0.498551,
-      0.58691,
-      0.764216,
-      0.874499
+      0.00012597416840884597,
+      0.00031242782047399874,
+      0.00028143069913439745,
+      0.0001809923760414413,
+      0.00015937213455161916,
+      0.00013131438018590397,
+      0.00014548377443955593,
+      0.00010913340027166572,
+      8.756192215580848e-05,
+      7.334687021801395e-05,
+      0.0003071675644901274,
+      0.00020980809800205837,
+      0.00013160143771212278,
+      0.0003171543347031406,
+      0.0003532322170362341,
+      0.0013553046266408424,
+      0.0035485671640053773,
+      0.0031198291194415024,
+      0.004523462696189993,
+      0.0025726164185787665,
+      0.001638599357501514,
+      0.00120998524389766,
+      0.0020650393310428106,
+      0.002199193900888082,
+      0.0033853883259898922,
+      0.004789309754990217,
+      0.021277518653842278,
+      0.09664523833135422,
+      0.18768508156023048,
+      0.3234576516478369,
+      0.4977188614340798,
+      0.6107622012412599,
+      0.7496599080464617,
+      0.8490938230995481
     ],
     "repair_dates": [
       "2026-08-26"
     ],
     "selection": "All risk>=65% observation dates eligible; prefer >=7 paired readings, then real repair context, then highest risk. Default 35-day display extends causally to nearest saved repair, maximum 90 days, with up to 2 pre-reset days."
   },
-  "generated_utc": "2026-11-29T12:52:38.486789+00:00",
+  "generated_utc": "2026-11-30T05:03:57.292490+00:00",
   "dpi": 300,
   "chart_files": [
     "01_metric_progression.png",
@@ -415,13 +449,14 @@
     "04_case_study_actual_vs_norm.png"
   ],
   "source_sha256": {
-    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\README.md": "f4653cf34c95d125bee2775d5357871dd5a24e15008b08019c6d9530b77d41de",
+    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\README.md": "5fbc40bf68f1706e18d048b80e00c83dff397a37c3fa1cc101f31f58a41fe576",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v1_backup\\cv_summary.json": "dbbd6e14cd4b2fb3cb48e1c7b1a7e316aebcda1057b9d8f8223c045e1ee7a2c2",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v2_backup\\cv_summary.json": "55d13fd94576972951dca80d27b897ba7daf52fadd2170b46690d40f82567846",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v3_backup\\cv_summary.json": "1e9e17e0570883427f005d2055ba612f492d637e3dce2d51eb5dc322d4be9916",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v4_max\\cv_summary.json": "1eeb0af7440d97c4da4763d81d7a0a8022fdad1af20dd556a7ca88444b91fb3b",
-    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\cv_summary.json": "1eeb0af7440d97c4da4763d81d7a0a8022fdad1af20dd556a7ca88444b91fb3b",
-    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_bundle.parquet": "311fbcdbd08551cb7ddb84af599a0c3b657b1efd9d6d1f833f975446d2a196ca",
+    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\v5_ultra\\cv_summary.json": "d4daa649a238649621771b7476464b75adba55b728a393a7113e4b90d4652adf",
+    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\cv_summary.json": "d4daa649a238649621771b7476464b75adba55b728a393a7113e4b90d4652adf",
+    "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_bundle.parquet": "ee2a86b11921e23c6aae5e839a8ea25367b12b81563b6344b66010dc465cdc68",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_history_tail.parquet": "19e60643a7237ca6f411fcf3761ea60ab4282598c0bbeb731258e99d6fa639b3",
     "C:\\Users\\zhasy\\Desktop\\hack-f38b0b5a-leaf\\artifacts\\ui_schema.json": "6088ecb99546d299799022fbd9aa379aedb9c9296fdd56abed7ac64dcbdfb9ef"
   }

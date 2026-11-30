@@ -25,6 +25,8 @@ def select_snapshot_columns(columns: list[str]) -> list[str]:
         "starts_mean_", "op_hours_mean_", "est_cycle_op_hours",
         "__excursion_ratio_", "__days_above_", "__frac_gt", "overload_vs_lube_v4", "pump_cav_vs_overload",
         "__z_eb", "_mean7d",
+        "_ewm3", "_ewm7", "_slope7d", "_cusum", "_eb", "_eb_z",
+        "days_onset", "cum_excess", "est_rul", "ratio_now_vs_7d", "v5_ewm3", "v5_slope", "v5_cusum",
     )
     snap = [c for c in columns if not any(tok in c for tok in temporal_tokens)]
     return snap if snap else columns
@@ -206,8 +208,10 @@ class GBDTFoldModels:
     def predict_fault_cond_by_family(self, X: pd.DataFrame) -> dict[str, np.ndarray]:
         preds: dict[str, np.ndarray] = {}
         n_c = len(self.fault_classes)
+        X_snap = X[self.snapshot_columns] if self.snapshot_columns else X
         for fam, models in self.fault_cond_models.items():
-            p_list = [_align_proba(m, m.predict_proba(X), n_c) for m in models]
+            X_in = X_snap if fam.startswith("snap_") else X
+            p_list = [_align_proba(m, m.predict_proba(X_in), n_c) for m in models]
             preds[fam] = np.mean(p_list, axis=0)
         return preds
 
@@ -401,6 +405,25 @@ def fit_gbdt_fold(
             if m_cfg.get("use_xgb", True):
                 bundle.risk_models["xgb_prox"] = train_bag("xgb", "xgb_prox", sharp,
                     offset=17, n_estimators=550, learning_rate=.032)
+                if m_cfg.get("use_snap_xgb", False):
+                    bundle.risk_models["snap_xgb"] = train_bag("xgb", "snap_xgb", sharp,
+                        X=X_train[bundle.snapshot_columns], offset=53, n_estimators=550,
+                        learning_rate=.032, colsample_bytree=.70)
+            if m_cfg.get("use_bayes_horizon", False) and m_cfg.get("use_lgbm", True):
+                dtf = build_days_to_failure_countdown(train_df_meta, y_train_str, schema)
+                for h_days, off in ((14, 141), (21, 151)):
+                    y_h = (dtf <= h_days).astype(int)
+                    deg_mask = dtf <= h_days
+                    y_7g = (dtf[deg_mask] <= 7).astype(int)
+                    if len(np.unique(y_h)) >= 2 and len(np.unique(y_7g)) >= 2 and int(deg_mask.sum()) >= 30:
+                        s1 = train_bag("lgbm", f"bayes_{h_days}_s1", y_h, classifier=True,
+                            offset=off, n_estimators=500, learning_rate=.03)
+                        s2 = train_bag("lgbm", f"bayes_{h_days}_s2", y_7g, classifier=True,
+                            X=X_train.iloc[deg_mask], offset=off + 5, n_estimators=400,
+                            learning_rate=.025, num_leaves=23, max_depth=5, min_child_samples=25, reg_lambda=6.)
+                        bundle.risk_models[f"bayes_{h_days}"] = [
+                            _BayesHorizonProductEstimator(m1, m2) for m1, m2 in zip(s1, s2)
+                        ]
             if m_cfg.get("use_lgbm", True):
                 type_col = schema.col("asset_type")
                 types = train_df_meta[type_col].astype(str).to_numpy() if type_col and type_col in train_df_meta else None
@@ -440,6 +463,19 @@ def fit_gbdt_fold(
                 X=X_train.iloc[fault_mask], classifier=True, sample_weight=weights,
                 objective="multi:softprob", num_class=len(np.unique(y_fault)), n_estimators=300,
                 max_depth=4, min_child_weight=5, colsample_bytree=.6, reg_lambda=5., eval_metric="mlogloss")
+        if m_cfg.get("use_snap_fault", False):
+            X_snap_f = X_train[bundle.snapshot_columns].iloc[fault_mask]
+            if m_cfg.get("use_lgbm", True):
+                bundle.fault_cond_models["snap_lgbm"] = train_bag("lgbm", "fault_snap_lgbm", y_fault,
+                    X=X_snap_f, classifier=True, sample_weight=weights, offset=61,
+                    objective="multiclass", num_class=len(faults), n_estimators=300,
+                    learning_rate=.035, num_leaves=15, max_depth=5, min_child_samples=5,
+                    reg_alpha=.5, reg_lambda=3.)
+            if m_cfg.get("use_catboost", True):
+                bundle.fault_cond_models["snap_catboost"] = train_bag("catboost", "fault_snap_catboost", y_fault,
+                    X=X_snap_f, classifier=True, offset=61, iterations=350,
+                    loss_function="MultiClass", learning_rate=.05, depth=5,
+                    l2_leaf_reg=5., auto_class_weights="Balanced")
 
     if m_cfg.get("use_lgbm", True) and len(y_train_str):
         all_to_idx = {c: i for i, c in enumerate(all_classes)}
@@ -470,3 +506,70 @@ class _FixedProbabilityEstimator:
 
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         return np.tile(self.probabilities, (len(X), 1))
+
+
+def build_days_to_failure_countdown(
+    train_df: pd.DataFrame,
+    y_train_str: np.ndarray,
+    schema: ResolvedSchema,
+) -> np.ndarray:
+    """Partition-local days-to-failure countdown (1..7 on fault days, 8..21 on pre-fault ramp, 999 otherwise)."""
+    aid_col = schema.col("asset_id")
+    date_col = schema.col("date")
+    dsr_col = schema.col("days_since_repair")
+    healthy = schema.healthy_label
+    n = len(train_df)
+    dtf = np.full(n, 999, dtype=np.int32)
+    work = pd.DataFrame(
+        {
+            "aid": train_df[aid_col].astype(str).to_numpy(),
+            "dt": pd.to_datetime(train_df[date_col]).to_numpy(),
+            "y": np.asarray(y_train_str, dtype=object),
+            "dsr": pd.to_numeric(train_df[dsr_col], errors="coerce").to_numpy(dtype=np.float32)
+            if dsr_col and dsr_col in train_df.columns
+            else np.full(n, 999.0, dtype=np.float32),
+            "orig": np.arange(n),
+        }
+    ).sort_values(["aid", "dt", "orig"]).reset_index(drop=True)
+    for _, grp in work.groupby("aid", sort=False):
+        y = grp["y"].to_numpy()
+        dsr = grp["dsr"].to_numpy()
+        dates = grp["dt"].to_numpy(dtype="datetime64[D]")
+        orig = grp["orig"].to_numpy()
+        m = len(y)
+        next_day = np.zeros(m, dtype=bool)
+        next_day[1:] = np.diff(dates) == np.timedelta64(1, "D")
+        repaired = np.zeros(m, dtype=bool)
+        repaired[1:] = dsr[1:] < dsr[:-1]
+        contiguous = next_day & ~repaired
+        i = 0
+        while i < m:
+            if y[i] != healthy:
+                j = i + 1
+                while j < m and y[j] != healthy and contiguous[j]:
+                    j += 1
+                ep_end = j - 1
+                for k in range(i, ep_end + 1):
+                    dtf[orig[k]] = min(dtf[orig[k]], (ep_end - k) + 1)
+                for back in range(1, 16):
+                    pos = i - back
+                    if pos < 0 or not contiguous[pos + 1] or y[pos] != healthy:
+                        break
+                    dtf[orig[pos]] = min(dtf[orig[pos]], (ep_end - i + 1) + back)
+                i = j
+            else:
+                i += 1
+    return dtf
+
+
+@dataclass
+class _BayesHorizonProductEstimator:
+    """Bayes factorization P(d<=7|x) = P(d<=H|x) * P(d<=7|d<=H, x) from two classifiers."""
+
+    stage1_clf: Any
+    stage2_clf: Any
+
+    def predict(self, X: pd.DataFrame) -> np.ndarray:
+        p1 = _align_proba(self.stage1_clf, self.stage1_clf.predict_proba(X), 2)[:, 1]
+        p2 = _align_proba(self.stage2_clf, self.stage2_clf.predict_proba(X), 2)[:, 1]
+        return np.clip(p1 * p2, 1e-5, 1.0 - 1e-5)

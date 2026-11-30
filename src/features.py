@@ -420,7 +420,7 @@ class CausalFeatureEngine:
                 )
 
         # --- 4. Domain Physics Interactions for ALL 7 Fault Classes ---
-        self._add_physics_features(work, res_sorted, feat)
+        self._add_physics_features(work, res_sorted, feat, bounds=bounds)
 
         X_sorted = pd.DataFrame(feat)
         # Restore EXACT original row ordering of df!
@@ -444,6 +444,7 @@ class CausalFeatureEngine:
         work: pd.DataFrame,
         res_sorted: pd.DataFrame,
         feat: dict[str, np.ndarray | pd.Series],
+        bounds: np.ndarray | None = None,
     ) -> None:
         eps = 1e-4
 
@@ -737,3 +738,218 @@ class CausalFeatureEngine:
                 feat["global__zeb_max"] = np.nanmax(zeb_mat, axis=1)
                 feat["global__zeb_abs_max"] = np.nanmax(np.abs(zeb_mat), axis=1)
                 feat["global__zeb_l2"] = np.sqrt(np.nansum(np.square(zeb_mat), axis=1))
+
+        # --- 8. V5 Physics: Overload vs Lube vs Winding, Pure Pump Cavitation & RUL Horizon Clocks ---
+        ck = work["__cycle_key__"]
+        if bounds is None:
+            ck_arr = ck.to_numpy()
+            change_idx = np.flatnonzero(ck_arr[1:] != ck_arr[:-1]) + 1
+            bounds = np.concatenate([[0], change_idx, [len(work)]])
+
+        def _op_z(role: str) -> np.ndarray | None:
+            col = resolve_col(role)
+            if col and f"op_z__{col}" in res_sorted.columns:
+                return res_sorted[f"op_z__{col}"].to_numpy(dtype=np.float32)
+            return None
+
+        def _eb_cycle(arr: np.ndarray, z_guide: np.ndarray | None = None) -> np.ndarray:
+            out = np.full(len(work), np.nan, dtype=np.float32)
+            arr64 = np.asarray(arr, dtype=np.float64)
+            z64 = np.asarray(z_guide, dtype=np.float64) if z_guide is not None else None
+            for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                out[b0:b1] = _causal_eb_deviation(arr64[b0:b1], z_arr=z64[b0:b1] if z64 is not None else None, prior_days=10.0)
+            return out
+
+        def _slope7_cycle(arr: np.ndarray) -> np.ndarray:
+            out = np.full(len(work), np.nan, dtype=np.float32)
+            arr64 = np.asarray(arr, dtype=np.float64)
+            for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                out[b0:b1] = _causal_rolling_slope(arr64[b0:b1], 7)
+            return out
+
+        def _cusum_cycle(z_arr: np.ndarray, k_thr: float = 0.5) -> np.ndarray:
+            out = np.zeros(len(work), dtype=np.float32)
+            z64 = np.asarray(z_arr, dtype=np.float64)
+            for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                out[b0:b1] = _causal_cusum(z64[b0:b1], k=k_thr)
+            return out
+
+        def _ewm_cycle(arr: np.ndarray, span: int) -> np.ndarray:
+            return pd.Series(arr).groupby(ck, sort=False).ewm(span=span, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float32)
+
+        # 8a) Disjoint thermal-per-load ratios (separates lubrication_loss, overload, winding_overheat even on gearboxes!)
+        if load is not None and amb is not None:
+            safe_load = np.maximum(load, 15.0)
+            if bt is not None:
+                bt_ol = ((bt - amb) / safe_load).astype(np.float32)
+                feat["phys__bt_over_load"] = bt_ol
+                feat["phys__bt_over_load_mean7d"] = mean_cycle(bt_ol, 7)
+                feat["phys__bt_over_load_eb"] = _eb_cycle(bt_ol, z_guide=z_bt)
+                lube_ov_v5 = (bt_ol - 0.008 * np.maximum(0.0, load - 85.0)).astype(np.float32)
+                feat["phys__lube_vs_overload_v5"] = lube_ov_v5
+                feat["phys__lube_vs_overload_v5_mean7d"] = mean_cycle(lube_ov_v5, 7)
+            if wt is not None:
+                wt_ol = ((wt - amb) / safe_load).astype(np.float32)
+                feat["phys__wt_over_load"] = wt_ol
+                feat["phys__wt_over_load_mean7d"] = mean_cycle(wt_ol, 7)
+                feat["phys__wt_over_load_eb"] = _eb_cycle(wt_ol, z_guide=z_wt)
+                wind_ov_v5 = (wt_ol - 0.008 * np.maximum(0.0, load - 85.0)).astype(np.float32)
+                feat["phys__winding_vs_overload_v5"] = wind_ov_v5
+                feat["phys__winding_vs_overload_v5_mean7d"] = mean_cycle(wind_ov_v5, 7)
+            if ct is not None:
+                feat["phys__ct_over_load"] = ((ct - amb) / safe_load).astype(np.float32)
+
+        # 8b) Unconditioned overload + motor RPM-slip dynamics (fixes load-conditioned residual blindspot!)
+        op_z_load = _op_z("load_pct")
+        op_z_rpm = _op_z("rpm")
+        op_z_curr = _op_z("current")
+        op_z_bt = _op_z("bearing_temp_mean")
+        op_z_wt = _op_z("winding_temp_mean")
+        op_z_slip = (-op_z_rpm).astype(np.float32) if op_z_rpm is not None else None
+
+        if rpm is not None and nom_rpm is not None:
+            rpm_slip = ((nom_rpm - rpm) / (nom_rpm + 1.0)).astype(np.float32)
+            feat["phys__rpm_slip_eb"] = _eb_cycle(rpm_slip, z_guide=op_z_slip)
+            feat["phys__rpm_slip_mean7d"] = mean_cycle(rpm_slip, 7)
+            feat["phys__rpm_slip_slope7d"] = _slope7_cycle(rpm_slip)
+
+        if load is not None:
+            feat["phys__load_eb_z"] = (_eb_cycle(load, z_guide=op_z_load) / 10.0).astype(np.float32)
+
+        if op_z_load is not None and op_z_slip is not None:
+            feat["phys__load_x_slip"] = (np.maximum(0.0, op_z_load) * np.maximum(0.0, op_z_slip)).astype(np.float32)
+
+        ov_terms: list[tuple[np.ndarray, float]] = []
+        if op_z_load is not None:
+            ov_terms.append((op_z_load, 0.35))
+        if op_z_slip is not None:
+            ov_terms.append((op_z_slip, 0.25))
+        if op_z_curr is not None:
+            ov_terms.append((op_z_curr, 0.20))
+        if op_z_wt is not None:
+            ov_terms.append((op_z_wt, 0.10))
+        if op_z_bt is not None:
+            ov_terms.append((op_z_bt, 0.10))
+        ov_comp = None
+        if ov_terms:
+            num = np.zeros(len(work), dtype=np.float32)
+            den = np.zeros(len(work), dtype=np.float32)
+            for arr, w_t in ov_terms:
+                fin = np.isfinite(arr)
+                num += np.where(fin, arr * w_t, 0.0)
+                den += np.where(fin, w_t, 0.0)
+            ov_comp = np.where(den > 1e-6, num / np.maximum(den, 1e-6), np.nan).astype(np.float32)
+            feat["phys__overload_composite_z"] = ov_comp
+            feat["phys__overload_composite_ewm3"] = _ewm_cycle(ov_comp, 3)
+            feat["phys__overload_composite_ewm7"] = _ewm_cycle(ov_comp, 7)
+            feat["phys__overload_composite_slope7d"] = _slope7_cycle(ov_comp)
+            feat["phys__overload_composite_cusum"] = _cusum_cycle(ov_comp, k_thr=0.5)
+            feat["phys__overload_composite_eb"] = _eb_cycle(ov_comp, z_guide=ov_comp)
+
+        # 8c) Pure pump cavitation physics (pressure drop + HF vib without flat flow dilution!)
+        if z_press is not None:
+            feat["phys__cavitation_press_only"] = (-z_press).astype(np.float32)
+            if z_vhf is not None:
+                cav_pv = (z_vhf - z_press).astype(np.float32)
+                feat["phys__cavitation_press_vhf"] = cav_pv
+                feat["phys__cavitation_press_vhf_ewm7"] = _ewm_cycle(cav_pv, 7)
+                feat["phys__cavitation_press_vhf_slope7d"] = _slope7_cycle(cav_pv)
+        if z_vhf is not None and z_bt is not None:
+            feat["phys__cavitation_vhf_minus_bt"] = (z_vhf - np.maximum(0.0, z_bt)).astype(np.float32)
+        if press is not None and load is not None:
+            feat["phys__pump_press_over_load"] = (press / np.maximum(load, 15.0)).astype(np.float32)
+
+        # 8d) 7 Explicit Fault Physics Channels + V5 Global RUL & Onset-Age Boundary Clocks
+        ch_list: list[np.ndarray] = []
+        if z_bt is not None and z_vhf is not None:
+            ch_b = (0.5 * z_bt + 0.5 * z_vhf).astype(np.float32)
+            feat["ch__bearing"] = ch_b
+            feat["ch__bearing_ewm7"] = _ewm_cycle(ch_b, 7)
+            ch_list.append(ch_b)
+        if z_v1x is not None and z_vib is not None:
+            ch_i = (0.6 * z_v1x + 0.4 * z_vib).astype(np.float32)
+            feat["ch__imbalance"] = ch_i
+            feat["ch__imbalance_ewm7"] = _ewm_cycle(ch_i, 7)
+            ch_list.append(ch_i)
+        if z_v2x is not None and z_ct is not None:
+            ch_m = (0.5 * z_v2x + 0.5 * z_ct).astype(np.float32)
+            feat["ch__misalignment"] = ch_m
+            feat["ch__misalignment_ewm7"] = _ewm_cycle(ch_m, 7)
+            ch_list.append(ch_m)
+        if z_wt is not None:
+            ch_w = (z_wt - 0.5 * np.maximum(0.0, op_z_load) if op_z_load is not None else z_wt).astype(np.float32)
+            feat["ch__winding"] = ch_w
+            feat["ch__winding_ewm7"] = _ewm_cycle(ch_w, 7)
+            ch_list.append(ch_w)
+        if z_bt is not None and z_vib is not None:
+            ch_l = (z_bt - 0.5 * np.maximum(0.0, z_vib) - (0.5 * np.maximum(0.0, op_z_load) if op_z_load is not None else 0.0)).astype(np.float32)
+            feat["ch__lube"] = ch_l
+            feat["ch__lube_ewm7"] = _ewm_cycle(ch_l, 7)
+            ch_list.append(ch_l)
+        if ov_comp is not None:
+            feat["ch__overload"] = ov_comp
+            feat["ch__overload_ewm7"] = _ewm_cycle(ov_comp, 7)
+            ch_list.append(ov_comp)
+        if z_vhf is not None and z_press is not None:
+            ch_c = (0.55 * z_vhf - 0.45 * z_press).astype(np.float32)
+            feat["ch__cavitation"] = ch_c
+            feat["ch__cavitation_ewm7"] = _ewm_cycle(ch_c, 7)
+            ch_list.append(ch_c)
+
+        if ch_list:
+            ch_mat = np.column_stack(ch_list)
+            ch_sorted = np.sort(np.where(np.isfinite(ch_mat), ch_mat, -1e9), axis=1)
+            top1 = np.where(ch_sorted[:, -1] > -1e8, ch_sorted[:, -1], np.nan).astype(np.float32)
+            top2 = (
+                np.where(ch_sorted[:, -2] > -1e8, ch_sorted[:, -2], 0.0).astype(np.float32)
+                if ch_sorted.shape[1] >= 2
+                else np.zeros(len(work), dtype=np.float32)
+            )
+            feat["ch__top1"] = top1
+            feat["ch__top2"] = top2
+            feat["ch__margin"] = (top1 - top2).astype(np.float32)
+            feat["ch__top1_ewm7"] = _ewm_cycle(top1, 7)
+            feat["ch__top1_slope7d"] = _slope7_cycle(top1)
+            feat["ch__top1_cusum"] = _cusum_cycle(top1, k_thr=0.5)
+
+        v5_z_parts = [res_sorted[c].to_numpy(dtype=np.float32) for c in z_cols] if z_cols else []
+        if ov_comp is not None:
+            v5_z_parts.append(ov_comp)
+        if op_z_load is not None:
+            v5_z_parts.append(op_z_load)
+        if op_z_slip is not None:
+            v5_z_parts.append(op_z_slip)
+        if v5_z_parts:
+            v5_mat = np.column_stack(v5_z_parts)
+            with np.errstate(all="ignore"):
+                zv5_max = np.nanmax(v5_mat, axis=1).astype(np.float32)
+                zv5_l2 = np.sqrt(np.nansum(np.square(v5_mat), axis=1)).astype(np.float32)
+            feat["global__z_max_v5"] = zv5_max
+            feat["global__z_l2_v5"] = zv5_l2
+            zv5_s = pd.Series(zv5_max)
+            zv5_grp = zv5_s.groupby(ck, sort=False)
+            zv5_ewm3 = zv5_grp.ewm(span=3, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float32)
+            zv5_ewm14 = zv5_grp.ewm(span=14, adjust=False, min_periods=1).mean().to_numpy(dtype=np.float32)
+            zv5_slope7 = _slope7_cycle(zv5_max)
+            feat["global__v5_ewm3_minus_14"] = (zv5_ewm3 - zv5_ewm14).astype(np.float32)
+            feat["global__v5_slope7d"] = zv5_slope7
+            feat["global__v5_cusum"] = _cusum_cycle(zv5_max, k_thr=0.5)
+            # Physics RUL estimate (days to z=5.0 threshold) & 7d acceleration ratio
+            feat["global__v5_est_rul_z5"] = np.clip(
+                (5.0 - zv5_max) / np.maximum(np.nan_to_num(zv5_slope7, nan=0.0), 0.05), -5.0, 30.0
+            ).astype(np.float32)
+            lag7_zv5 = zv5_grp.shift(7).to_numpy(dtype=np.float32)
+            feat["global__v5_ratio_now_vs_7d"] = (zv5_max / np.maximum(np.nan_to_num(lag7_zv5, nan=0.5), 0.5)).astype(np.float32)
+            exc15 = pd.Series(np.maximum(0.0, np.nan_to_num(zv5_max, nan=0.0) - 1.5).astype(np.float32))
+            feat["global__v5_cum_excess_15_21d"] = exc15.groupby(ck, sort=False).rolling(21, min_periods=1).sum().to_numpy(dtype=np.float32)
+            # Strictly causal onset-age streaks (reset on calendar gap or drop below threshold)
+            dates_d = work["__dt__"].to_numpy(dtype="datetime64[D]")
+            for thr, tag in [(1.5, "15"), (2.5, "25"), (3.5, "35")]:
+                onset = np.zeros(len(work), dtype=np.float32)
+                for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                    run = 0
+                    for pos in range(b0, b1):
+                        consecutive = pos > b0 and dates_d[pos] - dates_d[pos - 1] == np.timedelta64(1, "D")
+                        run = (run + 1 if consecutive else 1) if (np.isfinite(zv5_max[pos]) and zv5_max[pos] > thr) else 0
+                        onset[pos] = run
+                feat[f"global__v5_days_onset_{tag}"] = onset

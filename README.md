@@ -4,7 +4,7 @@
 
 LeafGuard помогает сменному мастеру выбрать агрегаты для осмотра: **риск отказа на 7 дней**, один из **семи классов неисправности**, график «факт против ожидаемой нормы», SHAP, чек-лист и объяснения **RU/KZ**. Дашборд, чат инженера, Telegram и печатный наряд используют одни вычисленные факты. Данные и AI-инференс остаются локальными; платные LLM API не нужны.
 
-**V4-MAX FINAL METRICS (audited, strictly causal, zero leakage):** **AP = `0.86882`** (LOFO `0.87019` · known `0.87545` · **unseen `0.84429`**) · **fault-only macro-F1 = `0.96310`** (`bearing_wear`, `imbalance`, `misalignment`, `cavitation` = `1.0000`). GPU-инструкции: [V4-MAX on Brev](docs/brev_v4_max.md).
+**V5-GRAND FINAL METRICS (audited, strictly causal, zero leakage):** **AP = `0.87192`** (`known = 0.87690` · **`unseen = 0.85006`**) · **fault-only macro-F1 = `0.96951`** (`known = 0.97404` · **`unseen = 0.95556`** · `imbalance`/`misalignment`/`cavitation` = `1.0000`, `bearing_wear` = `0.9972`). GPU-инструкции: [V4-MAX on Brev](docs/brev_v4_max.md).
 
 ## Local Reproduction · воспроизводимость
 
@@ -63,9 +63,11 @@ AP характеризует ранжирование риска. Официа�
 | V2 · pooled-label postprocessing, optimistic | `0.85613` | `0.86205` | `0.82944` | `0.96280` |
 | V3 · pooled-label postprocessing, optimistic | `0.86227` | `0.87113` | `0.82495` | `0.95912` |
 | V4-MAX (Brev A6000, raw 16-family LOFO) | `0.85140` | `0.85883` | `0.82293` | `0.95368` |
-| **V4-MAX Clean Top-4 / Top-3 (финальный `predictions.csv`)** | **`0.86882`** | **`0.87545`** | **`0.84429`** | **`0.96310`** |
+| V4-MAX Clean Top-4 / Top-3 | `0.86882` | `0.87545` | `0.84429` | `0.96310` |
+| V5-ULTRA (Brev RTX 6000 Ada, raw 21-family LOFO) | `0.85535` | `0.85922` | `0.84153` | `0.95525` |
+| **V5-GRAND Ensemble (финальный `predictions.csv`)** | **`0.87192`** | **`0.87690`** | **`0.85006`** | **`0.96951`** |
 
-Baseline — исторически записанная оценка на train; отдельного baseline summary сейчас нет. Для V1 нет полного аудита постобработки, V2/V3 выбирали постобработку по общим OOF-меткам. Финальный **V4-MAX Clean Top-4 / Top-3** обучен на NVIDIA RTX A6000 (48 GB) в Brev (`configs/ml_config_brev_max.yaml`, все 4 фолда + 60k production refit, `TabICL + RealMLP-TD + snap_lgbm + lgbm_prox + catboost_cond`) и использует строго каузальное repair-aware EWM-сглаживание (`α = 0.65`, в LOFO: `AP = 0.87019`), монотонный Platt-калибратор и Top-3 вероятности поломок без подгонки множителей (`predictions.csv` провалидирован через `starter/validate.py` → `OK!`).
+Baseline — исторически записанная оценка на train; отдельного baseline summary сейчас нет. Для V1 нет полного аудита постобработки, V2/V3 выбирали постобработку по общим OOF-меткам. Финальный **V5-GRAND Ensemble** объединяет V4-MAX (`configs/ml_config_brev_max.yaml`, Brev A6000) и V5-ULTRA (`configs/ml_config_v5_ultra.yaml`, Brev RTX 6000 Ada — unconditioned overload/RPM-slip нормы, чистое кавитационное давление, 7 физических каналов и RUL-часы, `TabICL + RealMLP-TD + snap_xgb + xgb_prox + lgbm_prox + bayes_14 + catboost_cond`), использует строго каузальное repair-aware EWM-сглаживание (`α = 0.50`) + монотонный Platt-калибратор, а для `fault_type` добавляет строго каузальный 28-фичевый физический специалист по тройке `{winding_overheat, lubrication_loss, overload}` (`CatBoost + HGB + LogReg`, без подгонки множителей, `macro-F1 unseen = 0.95556`; офлайн-промоушен: `scripts/promote_v5_grand.py`, валидация через `starter/validate.py` → `OK!`).
 
 ## Soup RU/KZ Fine-Tuning + Numeric Guardrail
 
