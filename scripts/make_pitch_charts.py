@@ -82,6 +82,7 @@ def _scope(summary, label):
     if summary.get("oof_protocol") in {
         "leave_one_fold_out_all_postprocessing_choices",
         "strictly_causal_4fold_temporal_unseen_v5_grand",
+        "strictly_causal_4fold_temporal_unseen_v6_grand",
     }:
         return "Reported LOFO/causal OOF postprocessing protocol; see provenance audit"
     if label in {"V2", "V3"}:
@@ -313,6 +314,9 @@ def load_pitch_data(artifacts_dir):
     if (artifacts_dir / "v5_ultra" / "cv_summary.json").is_file():
         versions.append(("V5", artifacts_dir / "v5_ultra" / "cv_summary.json"))
         data["v5_status"] = "available"
+    if (artifacts_dir / "v6_spec" / "cv_summary.json").is_file():
+        versions.append(("V6", artifacts_dir / "v6_spec" / "cv_summary.json"))
+        data["v6_status"] = "available"
     loaded = []
     for label, path in versions:
         summary = _read_json(path, data)
@@ -332,9 +336,10 @@ def load_pitch_data(artifacts_dir):
             loaded.append((summary, path, label))
     current_path = artifacts_dir / "cv_summary.json"
     current = _read_json(current_path, data)
+    v6 = next((record for record in loaded if record[2] == "V6"), None)
     v5 = next((record for record in loaded if record[2] == "V5"), None)
     v4 = next((record for record in loaded if record[2] == "V4"), None)
-    diagnostic = v5 or v4 or ((current, current_path, "Current saved model") if current else (loaded[-1] if loaded else ({}, current_path, "Unavailable")))
+    diagnostic = v6 or v5 or v4 or ((current, current_path, "Current saved model") if current else (loaded[-1] if loaded else ({}, current_path, "Unavailable")))
     summary, path, label = diagnostic
     data["diagnostic_source"] = str(path)
     data["diagnostic_label"] = label
