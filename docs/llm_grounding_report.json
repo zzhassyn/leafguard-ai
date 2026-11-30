@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-30T09:49:02.606711+00:00",
+  "generated_at_utc": "2026-11-30T14:27:31.157175+00:00",
   "evaluation_completed": true,
   "native_exercised": true,
   "selection": {
@@ -9,8 +9,8 @@
       "ru",
       "kk"
     ],
-    "ui_bundle_sha256": "98099cb9f3ca65c1e5097e297e758c2aceb19500a054f02f74c61eb28e19cf03",
-    "oof_protocol": "causal_4fold_v7_fault_transfer_on_saved_v6_risk"
+    "ui_bundle_sha256": "9cc6d368331e00e9f039ecc871c57247aa6e9aa1a732f374c98374914e69f2c2",
+    "oof_protocol": "strictly_causal_4fold_temporal_unseen_v8_grand"
   },
   "scope": "Numeric grounding only; rounding tolerance and approved domain constants apply. These observations do not measure semantic correctness or guarantee future responses.",
   "privacy": "Anonymous sample IDs, metrics and one anonymized returned-answer example; no source rows, fact JSON, prompts or raw generated candidates.",
@@ -47,9 +47,9 @@
     "response_stats": {
       "total": 30,
       "returned_passed": 30,
-      "llm_attempts": 30,
+      "llm_attempts": 31,
       "raw_passed": 30,
-      "retries": 0,
+      "retries": 1,
       "fallbacks": 0,
       "returned_pass_rate": 1.0
     }
@@ -60,21 +60,21 @@
     "returned_checks": 40,
     "returned_passed": 40,
     "returned_pass_rate": 1.0,
-    "raw_attempts": 30,
-    "raw_numeric_checks": 30,
+    "raw_attempts": 31,
+    "raw_numeric_checks": 31,
     "raw_passed": 30,
-    "raw_pass_rate": 1.0,
+    "raw_pass_rate": 0.967742,
     "first_raw_checked_calls": 30,
-    "first_raw_pass_rate": 1.0,
+    "first_raw_pass_rate": 0.966667,
     "generation_errors": 0,
-    "retry_calls": 0,
-    "retry_rate": 0.0,
+    "retry_calls": 1,
+    "retry_rate": 0.033333,
     "fallback_calls": 0,
     "fallback_rate": 0.0,
     "latency_ms": {
-      "median": 6223.38,
-      "mean": 6971.06,
-      "max": 10416.74
+      "median": 6896.53,
+      "mean": 7764.21,
+      "max": 13967.14
     }
   },
   "samples": [
@@ -87,7 +87,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 10416.74,
+          "latency_ms": 11254.54,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -101,7 +101,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 10413.65,
+              "latency_ms": 11249.18,
               "generation_error": false
             }
           ],
@@ -116,7 +116,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5617.04,
+          "latency_ms": 5765.1,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -129,7 +129,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5615.91,
+              "latency_ms": 5762.03,
               "generation_error": false
             }
           ],
@@ -144,12 +144,22 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6807.66,
+          "latency_ms": 13967.14,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
           },
           "raw_checks": [
+            {
+              "numeric_passed": false,
+              "language_passes": {
+                "ru": null,
+                "kk": false
+              },
+              "accepted": false,
+              "latency_ms": 7006.68,
+              "generation_error": false
+            },
             {
               "numeric_passed": true,
               "language_passes": {
@@ -157,14 +167,14 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6806.49,
+              "latency_ms": 6958.52,
               "generation_error": false
             }
           ],
-          "attempts": 1,
-          "retried": false,
+          "attempts": 2,
+          "retried": true,
           "fallback_used": false,
-          "outcome": "passed",
+          "outcome": "retry_passed",
           "reason": "accepted"
         }
       ]
@@ -178,7 +188,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9361.13,
+          "latency_ms": 10085.25,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -192,7 +202,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9358.32,
+              "latency_ms": 10082.5,
               "generation_error": false
             }
           ],
@@ -207,7 +217,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5210.55,
+          "latency_ms": 5750.21,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -220,7 +230,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5209.54,
+              "latency_ms": 5749.17,
               "generation_error": false
             }
           ],
@@ -235,7 +245,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 5850.13,
+          "latency_ms": 6921.36,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -248,7 +258,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 5849.17,
+              "latency_ms": 6920.28,
               "generation_error": false
             }
           ],
@@ -269,7 +279,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 8787.95,
+          "latency_ms": 9698.31,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -283,7 +293,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 8784.61,
+              "latency_ms": 9694.64,
               "generation_error": false
             }
           ],
@@ -298,7 +308,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5092.96,
+          "latency_ms": 5598.87,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -311,7 +321,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5091.74,
+              "latency_ms": 5597.43,
               "generation_error": false
             }
           ],
@@ -326,7 +336,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6292.48,
+          "latency_ms": 6878.39,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -339,7 +349,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6291.43,
+              "latency_ms": 6877.09,
               "generation_error": false
             }
           ],
@@ -360,7 +370,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9177.12,
+          "latency_ms": 10080.77,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -374,7 +384,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9174.43,
+              "latency_ms": 10077.16,
               "generation_error": false
             }
           ],
@@ -389,7 +399,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5243.65,
+          "latency_ms": 5768.75,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -402,7 +412,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5242.69,
+              "latency_ms": 5767.68,
               "generation_error": false
             }
           ],
@@ -417,7 +427,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6302.76,
+          "latency_ms": 6914.67,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -430,7 +440,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6301.83,
+              "latency_ms": 6913.72,
               "generation_error": false
             }
           ],
@@ -451,7 +461,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9282.79,
+          "latency_ms": 10161.14,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -465,7 +475,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9279.95,
+              "latency_ms": 10158.47,
               "generation_error": false
             }
           ],
@@ -480,7 +490,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5252.96,
+          "latency_ms": 5709.72,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -493,7 +503,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5252.04,
+              "latency_ms": 5708.73,
               "generation_error": false
             }
           ],
@@ -508,7 +518,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6150.3,
+          "latency_ms": 6674.8,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -521,7 +531,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6149.37,
+              "latency_ms": 6673.7,
               "generation_error": false
             }
           ],
@@ -542,7 +552,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9222.76,
+          "latency_ms": 9999.1,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -556,7 +566,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9220.12,
+              "latency_ms": 9995.88,
               "generation_error": false
             }
           ],
@@ -571,7 +581,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5225.18,
+          "latency_ms": 5795.26,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -584,7 +594,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5224.15,
+              "latency_ms": 5793.84,
               "generation_error": false
             }
           ],
@@ -599,7 +609,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6154.28,
+          "latency_ms": 6691.06,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -612,7 +622,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6153.3,
+              "latency_ms": 6689.86,
               "generation_error": false
             }
           ],
@@ -633,7 +643,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9274.99,
+          "latency_ms": 10098.24,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -647,7 +657,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9270.48,
+              "latency_ms": 10094.65,
               "generation_error": false
             }
           ],
@@ -662,7 +672,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5367.22,
+          "latency_ms": 5774.25,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -675,7 +685,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5366.16,
+              "latency_ms": 5773.14,
               "generation_error": false
             }
           ],
@@ -690,7 +700,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 5872.28,
+          "latency_ms": 7019.96,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -703,7 +713,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 5871.09,
+              "latency_ms": 7018.9,
               "generation_error": false
             }
           ],
@@ -724,7 +734,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9563.0,
+          "latency_ms": 10197.04,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -738,7 +748,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9560.17,
+              "latency_ms": 10193.59,
               "generation_error": false
             }
           ],
@@ -753,7 +763,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5418.28,
+          "latency_ms": 5676.33,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -766,7 +776,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5417.12,
+              "latency_ms": 5675.11,
               "generation_error": false
             }
           ],
@@ -781,7 +791,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6728.6,
+          "latency_ms": 7048.4,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -794,7 +804,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6727.52,
+              "latency_ms": 7047.33,
               "generation_error": false
             }
           ],
@@ -815,7 +825,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 8735.66,
+          "latency_ms": 10187.47,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -829,7 +839,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 8731.1,
+              "latency_ms": 10182.28,
               "generation_error": false
             }
           ],
@@ -844,7 +854,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 4950.73,
+          "latency_ms": 5785.58,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -857,7 +867,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 4949.61,
+              "latency_ms": 5784.56,
               "generation_error": false
             }
           ],
@@ -872,7 +882,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6032.57,
+          "latency_ms": 6068.46,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -885,7 +895,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6031.62,
+              "latency_ms": 6067.34,
               "generation_error": false
             }
           ],
@@ -906,7 +916,7 @@
             "ru",
             "kk"
           ],
-          "latency_ms": 9629.64,
+          "latency_ms": 9235.51,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true,
@@ -920,7 +930,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 9626.42,
+              "latency_ms": 9231.3,
               "generation_error": false
             }
           ],
@@ -935,7 +945,7 @@
           "languages": [
             "ru"
           ],
-          "latency_ms": 5458.99,
+          "latency_ms": 5327.73,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "ru": true
@@ -948,7 +958,7 @@
                 "kk": null
               },
               "accepted": true,
-              "latency_ms": 5457.94,
+              "latency_ms": 5325.92,
               "generation_error": false
             }
           ],
@@ -963,7 +973,7 @@
           "languages": [
             "kk"
           ],
-          "latency_ms": 6651.44,
+          "latency_ms": 6792.89,
           "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
           "returned_passed": {
             "kk": true
@@ -976,7 +986,7 @@
                 "kk": true
               },
               "accepted": true,
-              "latency_ms": 6650.09,
+              "latency_ms": 6791.82,
               "generation_error": false
             }
           ],
@@ -993,13 +1003,13 @@
     "sample_id": "sample-01",
     "explanation": {
       "ru": {
-        "text": "Высокая вероятность «Расцентровка валов» (риск 99.9%) (нагрузка 78.7%, воздух 22.0°C, 235 дн. после ремонта). Ключевые отклонения от нормы для текущей нагрузки: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с).",
+        "text": "Высокая вероятность «Расцентровка валов» (риск 99.8%) (нагрузка 78.7%, воздух 22.0°C, 235 дн. после ремонта). Ключевые отклонения от нормы для текущей нагрузки: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с).",
         "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
         "numeric_passed": true,
         "fallback_used": false
       },
       "kk": {
-        "text": "«Біліктердің осьтен ауытқуы» ықтималдығы жоғары (қауіп 99.9%) (жүктеме 78.7%, ауа 22.0°C, жөндеуден кейін 235 күн). Ағымдағы жүктеме нормасынан негізгі ауытқулар: 2-гармоникадағы діріл (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, 7 күнде +1.75 мм/с); Шыңдық діріл: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, 7 күнде +3.2 мм/с).",
+        "text": "«Біліктердің осьтен ауытқуы» ықтималдығы жоғары (қауіп 99.8%) (жүктеме 78.7%, ауа 22.0°C, жөндеуден кейін 235 күн). Ағымдағы жүктеме нормасынан негізгі ауытқулар: 2-гармоникадағы діріл (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, 7 күнде +1.75 мм/с); Шыңдық діріл: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, 7 күнде +3.2 мм/с).",
         "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
         "numeric_passed": true,
         "fallback_used": false
@@ -1007,18 +1017,18 @@
     },
     "chat": {
       "ru": {
-        "text": "Высокая вероятность «Расцентровка валов» (риск 99.9%) (нагрузка 78.7%, воздух 22.0°C, 235 дн. после ремонта). Ключевые отклонения от нормы для текущей нагрузки: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с). Главные отклонения: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с).",
+        "text": "Высокая вероятность «Расцентровка валов» (риск 99.8%) (нагрузка 78.7%, воздух 22.0°C, 235 дн. после ремонта). Ключевые отклонения от нормы для текущей нагрузки: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с). Главные отклонения: Вибрация на 2-й гармонике (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, за 7д +1.75 мм/с); Пиковая вибрация: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, за 7д +3.2 мм/с).",
         "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
         "numeric_passed": true,
         "fallback_used": false
       },
       "kk": {
-        "text": "Жеделдігі: 48 сағат ішінде лазерлік осьтеу және муфтаның серпімді элементтерін тозуға, жарықтарға және қызу іздеріне тексеру. «Біліктердің осьтен ауытқуы» ықтималдығы жоғары (қауіп 99.9%) (жүктеме 78.7%, ауа 22.0°C, жөндеуден кейін 235 күн). Ағымдағы жүктеме нормасынан негізгі ауытқулар: 2-гармоникадағы діріл (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, 7 күнде +1.75 мм/с); Шыңдық діріл: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, 7 күнде +3.2 мм/с). Тексеру жоспары: 1) Муфтаның серпімді элементтерін тозуға және жарықтарға тексеру. 2) Жетек пен орындаушы механизм біліктеріне лазерлік осьтеу жүргізу.",
+        "text": "Жеделдігі: 48 сағат ішінде лазерлік осьтеу және муфтаның серпімді элементтерін тозуға, жарықтарға және қызу іздеріне тексеру. «Біліктердің осьтен ауытқуы» ықтималдығы жоғары (қауіп 99.8%) (жүктеме 78.7%, ауа 22.0°C, жөндеуден кейін 235 күн). Негізгі датчиктер: 2-гармоникадағы діріл (2X): 4.23 мм/с (норма 0.22 мм/с, +4.01 мм/с / +1823.2%, 7 күнде +1.75 мм/с); Шыңдық діріл: 6.94 мм/с (норма 0.61 мм/с, +6.33 мм/с / +1035.5%, 7 күнде +3.2 мм/с). Тексеру жоспары: 1) Муфтаның серпімді элементтерін тозуға және жарықтарға тексеру. 2) Жетек пен орындаушы механизм біліктеріне лазерлік осьтеу жүргізу.",
         "source": "soup_gguf:leafguard-explainer-qwen25-3b-v2.q4_k_m.gguf",
         "numeric_passed": true,
         "fallback_used": false
       }
     }
   },
-  "load_latency_ms": 2275.12
+  "load_latency_ms": 6966.24
 }
