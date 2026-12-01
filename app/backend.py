@@ -482,7 +482,10 @@ def printable_work_order(
             f"<td>{deviation['delta_abs']:+} ({deviation['delta_pct']:+}%)</td>"
             f"<td>{deviation['trend_7d']:+} {unit}</td></tr>"
         )
-    checklist = "".join(f"<li>☐ {escape(step)}</li>" for step in expl[f"checklist_{lang}"])
+    checklist = "".join(
+        f'<li><span class="chk-box" aria-hidden="true"></span><span>{escape(step)}</span></li>'
+        for step in expl[f"checklist_{lang}"]
+    )
     workshop = str(fact["workshop"]).removeprefix("Workshop_")
     asset = escape(str(fact["asset_id"]))
     forecast_date = escape(str(fact["date"]))
@@ -490,19 +493,24 @@ def printable_work_order(
     html = f"""<!doctype html>
 <html lang="{lang}"><head><meta charset="utf-8"><title>{labels['title']} — {asset} ({forecast_date})</title>
 <style>
-  body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #111827; max-width: 860px; margin: 24px auto; padding: 0 16px; }}
-  h1 {{ font-size: 20px; border-bottom: 2px solid #126a7a; padding-bottom: 8px; }}
-  .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }}
-  .box {{ border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; background: #f9fafb; }}
-  table {{ width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }}
-  th, td {{ border: 1px solid #d1d5db; padding: 7px 10px; text-align: left; }}
-  th {{ background: #f3f4f6; }}
-  ul {{ list-style: none; padding-left: 4px; line-height: 1.6; }}
-  .risk {{ color: #b91c1c; font-weight: 700; font-size: 18px; }}
+  @font-face {{ font-family: Manrope; src: url("/static/fonts/manrope.ttf") format("truetype"); font-weight: 400 800; }}
+  body {{ font: 500 13px/1.5 Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111418; max-width: 860px; margin: 24px auto; padding: 0 16px; }}
+  h1 {{ font-size: 19px; letter-spacing: -0.02em; border-bottom: 1px solid #111418; padding-bottom: 8px; margin: 0 0 14px; }}
+  h3 {{ font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #4a525d; margin: 16px 0 8px; }}
+  .grid {{ display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 12px; margin: 12px 0; }}
+  .box {{ border: 1px solid #d0d5dd; border-radius: 6px; padding: 11px 13px; background: #ffffff; }}
+  table {{ width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 12.5px; font-variant-numeric: tabular-nums; }}
+  th, td {{ border: 1px solid #d0d5dd; padding: 6px 9px; text-align: left; }}
+  th {{ background: #f4f5f7; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #4a525d; }}
+  ul {{ list-style: none; padding: 0; margin: 8px 0 0; }}
+  li {{ display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eef1f4; }}
+  li:last-child {{ border-bottom: 0; }}
+  .chk-box {{ flex: none; width: 12px; height: 12px; margin-top: 3px; border: 1.2px solid #4a525d; border-radius: 2px; }}
+  .risk {{ color: #c23b2b; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }}
   @media print {{ .no-print {{ display: none; }} }}
 </style></head><body>
 <div class="no-print" style="margin-bottom:12px;">
-  <button onclick="window.print()" style="padding:8px 16px;background:#126a7a;color:#fff;border:none;border-radius:6px;cursor:pointer;">{labels['print']}</button>
+  <button onclick="window.print()" style="padding:7px 14px;background:#0f6e66;color:#fff;border:0;border-radius:5px;font:600 12.5px/1 Manrope,sans-serif;cursor:pointer;">{labels['print']}</button>
 </div>
 <h1>{labels['title']}</h1>
 <div class="grid">
