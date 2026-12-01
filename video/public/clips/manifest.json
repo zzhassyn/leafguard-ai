@@ -1,0 +1,123 @@
+{
+  "clip_01_overview": {
+    "file": "clip_01_overview.webm",
+    "ready_sec": 2.641,
+    "duration_sec": 20.828,
+    "size_mb": 3.83
+  },
+  "clip_02_filter_card": {
+    "file": "clip_02_filter_card.webm",
+    "ready_sec": 2.719,
+    "duration_sec": 20.922,
+    "size_mb": 4.73,
+    "focus_boxes": {
+      "forecast_date": {
+        "x": 0.2521,
+        "y": 0.4101,
+        "w": 0.0427,
+        "h": 0.0196
+      },
+      "date_select": {
+        "x": 0.1448,
+        "y": 0.1818,
+        "w": 0.0887,
+        "h": 0.0315
+      },
+      "repair_badge": {
+        "x": 0.4786,
+        "y": 0.4178,
+        "w": 0.086,
+        "h": 0.0222
+      },
+      "dossier_header": {
+        "x": 0.312,
+        "y": 0.399,
+        "w": 0.5677,
+        "h": 0.0863
+      }
+    }
+  },
+  "clip_03_sensor_tabs": {
+    "file": "clip_03_sensor_tabs.webm",
+    "ready_sec": 2.672,
+    "duration_sec": 28.875,
+    "size_mb": 5.72,
+    "focus_boxes": {
+      "telemetry_split": {
+        "x": 0.312,
+        "y": 0.1538,
+        "w": 0.5677,
+        "h": 0.5548
+      },
+      "sensor_chart": {
+        "x": 0.3224,
+        "y": 0.2858,
+        "w": 0.2883,
+        "h": 0.1991
+      },
+      "dev_table": {
+        "x": 0.631,
+        "y": 0.1891,
+        "w": 0.2393,
+        "h": 0.1986
+      },
+      "risk_trend": {
+        "x": 0.3224,
+        "y": 0.5504,
+        "w": 0.2883,
+        "h": 0.125
+      },
+      "shap_chart": {
+        "x": 0.3224,
+        "y": 0.6744,
+        "w": 0.3051,
+        "h": 0.1713
+      },
+      "checklist": {
+        "x": 0.6384,
+        "y": 0.5012,
+        "w": 0.2413,
+        "h": 0.3593
+      }
+    }
+  },
+  "clip_04_chat_ru": {
+    "file": "clip_04_chat_ru.webm",
+    "ready_sec": 3.766,
+    "submit_sec": 9.438,
+    "answer_sec": 17.375,
+    "wait_sec": 7.937,
+    "duration_sec": 31.875,
+    "source_badge": "ЛОКАЛЬНАЯ МОДЕЛЬ SOUP QWEN2.5-3B (GGUF) · ЧИСЛА ПРОВЕРЕНЫ",
+    "size_mb": 4.8
+  },
+  "clip_05_chat_kz": {
+    "file": "clip_05_chat_kz.webm",
+    "ready_sec": 2.375,
+    "submit_sec": 9.516,
+    "answer_sec": 20.766,
+    "wait_sec": 11.25,
+    "duration_sec": 33.266,
+    "source_badge": "ЖЕРГІЛІКТІ SOUP QWEN2.5-3B (GGUF) МОДЕЛІ · САНДАР ТЕКСЕРІЛДІ",
+    "size_mb": 7.69
+  },
+  "clip_06_work_order": {
+    "file": "clip_06_work_order.webm",
+    "pdf_export": "work_order_preview.pdf",
+    "ready_sec": 2.5,
+    "duration_sec": 23.688,
+    "size_mb": 4.79
+  },
+  "clip_07_metrics": {
+    "file": "clip_07_metrics.webm",
+    "ready_sec": 3.156,
+    "duration_sec": 17.656,
+    "size_mb": 4.05
+  },
+  "clip_08_final_checklist": {
+    "file": "clip_08_final_checklist.webm",
+    "ready_sec": 2.563,
+    "duration_sec": 12.063,
+    "size_mb": 2.46
+  }
+}

@@ -10,7 +10,7 @@ __pycache__/
 .cache/
 
 # Hackathon confidential data (NEVER commit raw CSVs or starter archive!)
-data/
+/data/
 data_synth/
 starter/data/
 starter_synth/
@@ -49,3 +49,11 @@ llm/data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Remotion video build artifacts & raw recorded clips
+video/node_modules/
+video/out/
+video/public/clips/*.webm
+video/public/clips/*.mp4
+video/public/clips/*.pdf
+

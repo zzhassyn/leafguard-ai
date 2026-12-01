@@ -1,0 +1,25 @@
+{
+  "name": "leafguard-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LeafGuard AI 2:55 (175s, 1920x1080, 60fps) Automated Demo Video in Remotion",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts LeafGuardDemo out/leafguard_demo_2m55s.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p",
+    "render:clean": "remotion render src/index.ts LeafGuardDemo out/leafguard_demo_2m55s_clean.mp4 --codec=h264 --crf=18 --pixel-format=yuv420p --props='{\"showSubtitles\":false}'",
+    "still:metrics": "remotion still src/index.ts LeafGuardDemo out/preview_metrics.png --frame=8100",
+    "still:stress": "remotion still src/index.ts LeafGuardDemo out/preview_stress.png --frame=9480",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.548",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "typescript": "^5.6.3"
+  }
+}

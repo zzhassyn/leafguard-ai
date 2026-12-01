@@ -31,8 +31,8 @@ V8-GRAND болжам жасалған күнге дейін қолжетімд�
 **Материалы**
 
 - Репозиторий — https://github.com/Alem-AI-Hackathon/hack-f38b0b5a-leaf
-- Демо-видео — `[ВСТАВИТЬ ССЫЛКУ GOOGLE DRIVE]`
-- Презентация — [LeafGuard_Pitch_Deck.pdf](LeafGuard_Pitch_Deck.pdf)
+- Демо-видео (2:55) и презентация — https://drive.google.com/drive/folders/1HTpavGW4yKPcyH_SDR9SxmjGpvcavv63?usp=sharing
+- Презентации в репозитории — [Executive Deck (PPTX)](LeafGuard_Executive_Deck.pptx) · [Executive Deck (HTML)](LeafGuard_Executive_Deck.html) · [Pitch Deck (PDF)](LeafGuard_Pitch_Deck.pdf)
 - Сценарий — [демо на 2:55](demo_script_3min_ru.md)
 - Воспроизводимость — [README](../README.md), [стресс-тесты](stress_test_report.md), [проверка LLM](llm_grounding_report.md)
 
