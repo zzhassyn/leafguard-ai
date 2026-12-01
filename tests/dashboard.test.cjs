@@ -5,6 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '../app/static/index.html'), 'utf8');
+const i18n = fs.readFileSync(path.join(__dirname, '../app/static/i18n.js'), 'utf8');
 
 class Element {
   constructor(tagName = 'DIV', className = '') {
@@ -78,8 +79,19 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function dashboard(savedTheme, options = {}) {
   const elements = new Map();
-  for (const match of html.matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
-    elements.set(match[2], new Element(match[1], match[0].match(/class="([^"]*)"/)?.[1] || ''));
+  const nodes = [];
+  for (const match of html.matchAll(/<(\w+)\b([^>]*)>/g)) {
+    const attributes = Object.fromEntries([...match[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+    if (!attributes.id && !Object.keys(attributes).some(name => name.startsWith('data-'))) continue;
+    const element = new Element(match[1], attributes.class || '');
+    element.attributes = attributes;
+    for (const [name, value] of Object.entries(attributes)) {
+      if (name.startsWith('data-')) {
+        element.dataset[name.slice(5).replace(/-([a-z])/g, (_, char) => char.toUpperCase())] = value;
+      }
+    }
+    if (attributes.id) elements.set(attributes.id, element);
+    nodes.push(element);
   }
   elements.get('workshopSelect').value = 'ALL';
   elements.get('typeSelect').value = 'ALL';
@@ -87,10 +99,14 @@ async function dashboard(savedTheme, options = {}) {
     documentElement: new Element('html', 'dark'),
     listeners: {},
     getElementById: id => { assert.ok(elements.has(id), `Missing HTML element: ${id}`); return elements.get(id); },
-    createElement: tag => new Element(tag), querySelectorAll: () => [],
+    createElement: tag => new Element(tag),
+    querySelectorAll: selector => nodes.filter(node => selector.startsWith('.')
+      ? node.classList.contains(selector.slice(1))
+      : Object.hasOwn(node.attributes, selector.slice(1, -1))),
     addEventListener(name, listener) { this.listeners[name] = listener; },
   };
   const storage = new Map(savedTheme ? [['leafguard-theme', savedTheme]] : []);
+  if (options.language) storage.set('leafguard-language', options.language);
   const plots = new Map();
   const requests = [];
   const context = vm.createContext({
@@ -102,14 +118,18 @@ async function dashboard(savedTheme, options = {}) {
       if (url === '/api/health') return response({ status: options.metaFailure ? 'not_ready' : 'ready',
         ai_backend: { backend_name: 'deterministic_grounded', display_label: 'Deterministic SHAP Engine',
           numeric_guardrail: true, response_stats: { total: 0, returned_pass_rate: null } } });
-      if (url === '/api/meta') return options.metaFailure ? { ok: false } : response({ dates: ['2025-02-03', '2025-02-04', '2025-02-05'], default_date: '2025-02-04', workshops: ['A', 'B'], asset_types: [] });
+      if (url === '/api/meta') return options.metaFailure ? { ok: false } : response({
+        dates: ['2025-02-03', '2025-02-04', '2025-02-05'], default_date: '2025-02-04',
+        workshops: ['A', 'B'], asset_types: ['pump'], asset_type_labels: { pump: ['Насос', 'Сорғы'] },
+      });
       const parsed = new URL(url, 'http://localhost');
       if (parsed.pathname === '/api/overview') return response(overview(parsed.searchParams.get('date')));
       return response(detail(parsed.pathname.split('/').at(-1), parsed.searchParams.get('date')));
     },
   });
-  for (const script of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
-    if (script[1].trim()) vm.runInContext(script[1], context, { filename: 'index.html' });
+  for (const script of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const source = script[1].includes('/static/i18n.js') ? i18n : script[2];
+    if (source.trim()) vm.runInContext(source, context, { filename: 'index.html' });
   }
   await settle();
   const state = vm.runInContext('STATE', context);
@@ -125,13 +145,63 @@ async function dashboard(savedTheme, options = {}) {
 test('theme toggle persists and updates Plotly colors; saved light theme restores at startup', async () => {
   const app = await dashboard('light');
   assert.equal(app.document.documentElement.classList.contains('dark'), false);
+  assert.equal(app.elements.get('themeToggle').attributes['aria-label'], 'Тёмная тема');
   assert.equal(app.plots.get('sensorChart').layout.font.color, '#334155');
   app.elements.get('themeToggle').listeners.click();
   assert.equal(app.storage.get('leafguard-theme'), 'dark');
   assert.equal(app.plots.get('riskTrendChart').layout.font.color, '#cbd5e1');
-  assert.equal(app.elements.get('themeToggle').attributes['aria-pressed'], 'false');
+  assert.equal(app.elements.get('themeToggle').attributes['aria-label'], 'Светлая тема');
+  app.elements.get('themeToggle').listeners.click();
+  assert.equal(app.storage.get('leafguard-theme'), 'light');
+  assert.equal(app.elements.get('themeToggle').attributes['aria-label'], 'Тёмная тема');
+  assert.equal(app.elements.get('themeToggle').textContent, '');
   app.context.localStorage.setItem = () => { throw new Error('Storage blocked'); };
   assert.doesNotThrow(() => app.context.setTheme('light'));
+});
+
+test('Kazakh startup and language changes translate filters without resetting their selections', async () => {
+  const app = await dashboard('dark', { language: 'kk' });
+  const { elements } = app;
+  const choices = id => elements.get(id).children.map(option => option.textContent);
+  assert.equal(app.document.documentElement.lang, 'kk');
+  assert.equal(elements.get('dashboardTitle').textContent, 'Жабдықты бақылау');
+  assert.equal(elements.get('themeToggle').attributes['aria-label'], 'Ашық тақырып');
+  assert.equal(elements.get('typeLabel').textContent, 'Жабдық түрі');
+  assert.deepEqual(choices('workshopSelect'), ['Барлық цехтар', 'Цех A', 'Цех B']);
+  assert.deepEqual(choices('typeSelect'), ['Жабдықтың барлық түрі', 'Сорғы']);
+  assert.match(elements.get('top10Container').children[0].innerHTML, /Тозу/);
+  assert.equal(app.plots.get('riskTrendChart').data[0].name, 'Қауіп');
+  assert.equal(elements.get('explRuBox').style.display, 'none');
+  elements.get('workshopSelect').value = 'B';
+  elements.get('typeSelect').value = 'pump';
+
+  app.document.querySelectorAll('.lang-btn').find(button => button.dataset.lang === 'ru').listeners.click();
+
+  assert.equal(app.storage.get('leafguard-language'), 'ru');
+  assert.equal(app.document.documentElement.lang, 'ru');
+  assert.deepEqual(choices('typeSelect'), ['Все типы оборудования', 'Насос']);
+  assert.equal(elements.get('typeSelect').value, 'pump');
+  assert.equal(elements.get('workshopSelect').value, 'B');
+  assert.equal(app.state.selectedAsset, 'asset_a');
+  assert.match(elements.get('top10Container').children[0].innerHTML, /Износ/);
+  assert.equal(app.plots.get('riskTrendChart').data[0].name, 'Риск');
+  assert.equal(elements.get('explKkBox').style.display, 'none');
+});
+
+test('a chat reply retains the language requested before switching the interface', async () => {
+  const app = await dashboard(undefined, { language: 'kk' });
+  let sent;
+  let reply;
+  app.context.fetch = (url, options) => new Promise(resolve => {
+    sent = JSON.parse(options.body);
+    reply = resolve;
+  });
+  const pending = app.context.sendChat('Нені тексеремін?');
+  app.context.setLanguage('ru');
+  reply(response({ answer: 'Дірілді тексеріңіз.', source: 'deterministic_grounded', grounding_verified: true }));
+  await pending;
+  assert.equal(sent.lang, 'kk');
+  assert.match(app.elements.get('chatLog').innerHTML, /lang="kk"[^>]*>[\s\S]*Сандар тексерілді[\s\S]*Дірілді тексеріңіз/);
 });
 
 test('AI badge distinguishes verified responses from an unmeasured backend', async () => {
@@ -139,22 +209,22 @@ test('AI badge distinguishes verified responses from an unmeasured backend', asy
   app.context.renderAiBackendStatus({ backend_name: 'soup_gguf:local.gguf',
     display_label: 'Local Soup Qwen2.5-3B RU/KZ (GGUF)', numeric_guardrail: true,
     response_stats: { total: 0, returned_pass_rate: null } });
-  assert.match(app.elements.get('llmBadge').textContent, /AI: Local Soup/);
+  assert.match(app.elements.get('llmBadge').textContent, /ИИ: Локальная модель Soup/);
   assert.doesNotMatch(app.elements.get('llmBadge').textContent, /100%/);
   app.context.renderAiBackendStatus({ backend_name: 'soup_gguf:local.gguf',
     display_label: 'Local Soup Qwen2.5-3B RU/KZ (GGUF)', numeric_guardrail: true,
     response_stats: { total: 20, returned_pass_rate: 1 } });
-  assert.match(app.elements.get('llmBadge').textContent, /Guardrail 100%/);
+  assert.match(app.elements.get('llmBadge').textContent, /Числа сверены в 100% ответов/);
   app.context.renderAiBackendStatus({ backend_name: 'deterministic_grounded',
     display_label: 'Deterministic SHAP Engine', numeric_guardrail: true,
     response_stats: { total: 0, returned_pass_rate: null } });
-  assert.match(app.elements.get('llmBadge').textContent, /AI: Deterministic SHAP Engine/);
+  assert.match(app.elements.get('llmBadge').textContent, /ИИ: Объяснение на основе расчётов/);
   assert.doesNotMatch(app.elements.get('llmBadge').textContent, /undefined|100%/);
 });
 
 test('backend badge remains useful when ML artifacts are unavailable', async () => {
   const app = await dashboard(undefined, { metaFailure: true });
-  assert.match(app.elements.get('llmBadge').textContent, /AI: Deterministic SHAP Engine/);
+  assert.match(app.elements.get('llmBadge').textContent, /ИИ: Объяснение на основе расчётов/);
   assert.doesNotMatch(app.elements.get('llmBadge').textContent, /checking|100%/);
   assert.match(app.elements.get('detailStatus').textContent, /Данные.*недоступны/);
 });

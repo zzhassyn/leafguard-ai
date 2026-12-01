@@ -6,7 +6,7 @@
 - Asset deep-dive: 35d Actual vs Load-Normalized Expected Norm charts, repair markers, SHAP, RU/KZ diagnosis & checklist
 - Local RU/KZ Engineer Copilot Chat (Soup GGUF / Ollama / Grounded NLG fallback)
 - Live local CSV upload -> instant predictions.csv download
-- Printable bilingual Maintenance Work Order (Наряд-допуск / Жұмыс наряды)
+- Printable Maintenance Work Order in the selected language (RU or KK)
 """
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ import io
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from html import escape
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import joblib
 import numpy as np
@@ -176,7 +177,9 @@ def index() -> HTMLResponse:
 
 
 @app.get("/api/export_shift_csv")
-def export_shift_csv(date: str = Query(...), top_k: int = Query(default=20, ge=1, le=200)) -> StreamingResponse:
+def export_shift_csv(
+    date: str = Query(...), top_k: int = Query(default=20, ge=1, le=200), lang: Literal["ru", "kk"] | None = None,
+) -> StreamingResponse:
     ov = get_overview(date=date, workshop="ALL", asset_type="ALL", top_k=top_k)
     rows = [
         {
@@ -195,7 +198,11 @@ def export_shift_csv(date: str = Query(...), top_k: int = Query(default=20, ge=1
         for x in ov["top_assets"]
     ]
     buf = io.StringIO()
-    pd.DataFrame(rows).to_csv(buf, index=False)
+    frame = pd.DataFrame(rows)
+    if lang:
+        other = "kk" if lang == "ru" else "ru"
+        frame = frame.drop(columns=[f"fault_name_{other}", f"summary_{other}"], errors="ignore")
+    frame.to_csv(buf, index=False)
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue().encode("utf-8-sig")]),
@@ -359,7 +366,7 @@ def get_asset_detail(
 
     hist_combined = hist_combined.sort_values("date").tail(window).reset_index(drop=True)
 
-    # Identify repair reset dates for green vertical lines on the chart
+    # Identify repair reset dates for the vertical markers on the chart
     dsr_col = schema.col("days_since_repair")
     repair_dates: list[str] = []
     if dsr_col and dsr_col in hist_combined.columns:
@@ -430,27 +437,61 @@ def engineer_chat(req: ChatRequest) -> dict[str, Any]:
     return {**answer, "ai_backend": _ai_backend_status()}
 
 
+WORK_ORDER_COPY = {
+    "title": ("НАРЯД НА ПРЕДИКТИВНЫЙ ОСМОТР", "АЛДЫН АЛА ТЕКСЕРУ ТАПСЫРМАСЫ"),
+    "print": ("Печать / Сохранить PDF", "Басып шығару / PDF ретінде сақтау"),
+    "asset": ("Агрегат", "Жабдық"),
+    "workshop": ("Цех", "Цех"),
+    "forecast_date": ("Дата прогноза", "Болжам күні"),
+    "days_since_repair": ("Дней после ремонта", "Жөндеуден бері өткен күндер"),
+    "risk": ("Риск отказа на 7 дней", "7 күндік ақау қаупі"),
+    "fault": ("Вероятный отказ", "Ықтимал ақау"),
+    "urgency": ("Срочность", "Жеделдік"),
+    "readings": ("Показания датчиков и норма при текущей нагрузке", "Датчик көрсеткіштері және ағымдағы жүктемеге сай қалыпты мән"),
+    "sensor": ("Датчик", "Датчик"),
+    "actual": ("Показание", "Өлшенген мән"),
+    "expected": ("Норма", "Қалыпты мән"),
+    "deviation": ("Отклонение", "Ауытқу"),
+    "trend": ("Изменение за 7 дней", "7 күндегі өзгеріс"),
+    "checklist": ("Чек-лист бригады", "Бригаданың тексеру тізімі"),
+    "footer": (
+        "Сформировано локально в LeafGuard. Данные получены из показаний датчиков и прогноза модели.",
+        "LeafGuard жүйесінде жергілікті түрде жасалды. Деректер датчик көрсеткіштері мен модель болжамынан алынды.",
+    ),
+}
+
+
 @app.get("/api/report/{asset_id}", response_class=HTMLResponse)
-def printable_work_order(asset_id: str, date: str = Query(...)) -> HTMLResponse:
-    """Printable / PDF-exportable bilingual Maintenance Work Order (Наряд-допуск)."""
+def printable_work_order(
+    asset_id: str, date: str = Query(...), lang: Literal["ru", "kk"] = "ru"
+) -> HTMLResponse:
+    """Printable maintenance work order in a single language."""
     detail = get_asset_detail(asset_id=asset_id, date=date, window=14, use_llm=False)
     fact = detail["fact"]
     expl = detail["explanation"]
 
-    dev_rows = "".join(
-        f"<tr><td>{d['name_ru']} / {d['name_kk']}</td><td><b>{d['actual']} {d['unit']}</b></td>"
-        f"<td>{d['expected_norm']} {d['unit']}</td><td>{'+' if d['delta_abs']>=0 else ''}{d['delta_abs']} ({'+' if d['delta_pct']>=0 else ''}{d['delta_pct']}%)</td>"
-        f"<td>{'+' if d['trend_7d']>=0 else ''}{d['trend_7d']} {d['unit']}</td></tr>"
-        for d in fact["top_deviations"]
-    )
-    chk_ru = "".join(f"<li>☐ {c}</li>" for c in expl["checklist_ru"])
-    chk_kk = "".join(f"<li>☐ {c}</li>" for c in expl["checklist_kk"])
+    labels = {key: pair[lang == "kk"] for key, pair in WORK_ORDER_COPY.items()}
+    dev_rows = []
+    for deviation in fact["top_deviations"]:
+        unit = deviation["unit"]
+        unit = escape("м³/сағ" if lang == "kk" and unit == "м³/ч" else unit)
+        dev_rows.append(
+            f"<tr><td>{escape(deviation[f'name_{lang}'])}</td>"
+            f"<td><b>{deviation['actual']} {unit}</b></td>"
+            f"<td>{deviation['expected_norm']} {unit}</td>"
+            f"<td>{deviation['delta_abs']:+} ({deviation['delta_pct']:+}%)</td>"
+            f"<td>{deviation['trend_7d']:+} {unit}</td></tr>"
+        )
+    checklist = "".join(f"<li>☐ {escape(step)}</li>" for step in expl[f"checklist_{lang}"])
+    workshop = str(fact["workshop"]).removeprefix("Workshop_")
+    asset = escape(str(fact["asset_id"]))
+    forecast_date = escape(str(fact["date"]))
 
     html = f"""<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><title>Наряд ТОиР — {fact['asset_id']} ({fact['date']})</title>
+<html lang="{lang}"><head><meta charset="utf-8"><title>{labels['title']} — {asset} ({forecast_date})</title>
 <style>
   body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #111827; max-width: 860px; margin: 24px auto; padding: 0 16px; }}
-  h1 {{ font-size: 20px; border-bottom: 2px solid #0f766e; padding-bottom: 8px; }}
+  h1 {{ font-size: 20px; border-bottom: 2px solid #126a7a; padding-bottom: 8px; }}
   .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }}
   .box {{ border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; background: #f9fafb; }}
   table {{ width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }}
@@ -461,33 +502,28 @@ def printable_work_order(asset_id: str, date: str = Query(...)) -> HTMLResponse:
   @media print {{ .no-print {{ display: none; }} }}
 </style></head><body>
 <div class="no-print" style="margin-bottom:12px;">
-  <button onclick="window.print()" style="padding:8px 16px;background:#0f766e;color:#fff;border:none;border-radius:6px;cursor:pointer;">🖨️ Печать / Сохранить PDF</button>
+  <button onclick="window.print()" style="padding:8px 16px;background:#126a7a;color:#fff;border:none;border-radius:6px;cursor:pointer;">{labels['print']}</button>
 </div>
-<h1>НАРЯД НА ПРЕДИКТИВНЫЙ ОСМОТР / АЛДЫН АЛА ТЕКСЕРУ НАРЯДЫ</h1>
+<h1>{labels['title']}</h1>
 <div class="grid">
   <div class="box">
-    <div><b>Агрегат / Жабдық:</b> {fact['asset_id']} ({fact['asset_type_ru']} / {fact['asset_type_kk']})</div>
-    <div><b>Цех:</b> {fact['workshop']} | <b>Дата прогноза:</b> {fact['date']}</div>
-    <div><b>Дней с ремонта / Жөндеуден кейін:</b> {fact['days_since_repair']} дн.</div>
+    <div><b>{labels['asset']}:</b> {asset} ({escape(fact[f'asset_type_{lang}'])})</div>
+    <div><b>{labels['workshop']}:</b> {escape(workshop)} · <b>{labels['forecast_date']}:</b> {forecast_date}</div>
+    <div><b>{labels['days_since_repair']}:</b> {fact['days_since_repair'] if fact['days_since_repair'] is not None else '—'}</div>
   </div>
   <div class="box">
-    <div><b>Риск отказа (7 дней) / 7 күндік қауіп:</b> <span class="risk">{fact['risk_7d_pct']}%</span></div>
-    <div><b>Вероятный отказ:</b> {expl['fault_name_ru']} (<code>{fact['fault_type']}</code>)</div>
-    <div><b>Ықтимал ақау:</b> {expl['fault_name_kk']}</div>
+    <div><b>{labels['risk']}:</b> <span class="risk">{fact['risk_7d_pct']}%</span></div>
+    <div><b>{labels['fault']}:</b> {escape(expl[f'fault_name_{lang}'])}</div>
   </div>
 </div>
 <div class="box" style="margin-bottom:12px;">
-  <div><b>RU:</b> {expl['summary_ru']}</div>
-  <div style="margin-top:6px;"><b>KZ:</b> {expl['summary_kk']}</div>
-  <div style="margin-top:6px;"><b>Срочность / Жеделдігі:</b> {expl['urgency_ru']} / {expl['urgency_kk']}</div>
+  <div>{escape(expl[f'summary_{lang}'])}</div>
+  <div style="margin-top:6px;"><b>{labels['urgency']}:</b> {escape(expl[f'urgency_{lang}'])}</div>
 </div>
-<h3>Показатели датчиков относительно нормы для текущей нагрузки</h3>
-<table><thead><tr><th>Датчик / Датчик атауы</th><th>Факт</th><th>Норма при нагрузке</th><th>Отклонение</th><th>Тренд 7д</th></tr></thead><tbody>{dev_rows}</tbody></table>
-<div class="grid">
-  <div class="box"><b>Чек-лист бригады (RU)</b><ul>{chk_ru}</ul></div>
-  <div class="box"><b>Бригада тексеру тізімі (KZ)</b><ul>{chk_kk}</ul></div>
-</div>
-<p style="margin-top:24px;font-size:12px;color:#6b7280;">Сформировано локально системой LeafGuard Predictive Maintenance. Все числа вычислены непосредственно из показаний датчиков и ML-модели.</p>
+<h3>{labels['readings']}</h3>
+<table><thead><tr><th>{labels['sensor']}</th><th>{labels['actual']}</th><th>{labels['expected']}</th><th>{labels['deviation']}</th><th>{labels['trend']}</th></tr></thead><tbody>{''.join(dev_rows)}</tbody></table>
+<div class="box"><b>{labels['checklist']}</b><ul>{checklist}</ul></div>
+<p style="margin-top:24px;font-size:12px;color:#6b7280;">{labels['footer']}</p>
 </body></html>"""
     return HTMLResponse(content=html)
 

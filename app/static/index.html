@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LeafGuard AI — Predictive Maintenance Dashboard</title>
+  <title>LeafGuard Predictive Maintenance — Мониторинг оборудования</title>
+  <link rel="icon" href="/static/leafguard.svg" type="image/svg+xml" />
   <script>
     try {
       document.documentElement.classList.toggle('dark', localStorage.getItem('leafguard-theme') !== 'light');
@@ -21,7 +22,6 @@
             panel: 'rgb(var(--panel) / <alpha-value>)',
             card: 'rgb(var(--card) / <alpha-value>)',
             slate: Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map(shade => [shade, `rgb(var(--slate-${shade}) / <alpha-value>)`])),
-            emerald: { 300: 'rgb(var(--green-text) / <alpha-value>)', 400: 'rgb(var(--green-text) / <alpha-value>)' },
             red: { 300: 'rgb(var(--red-text) / <alpha-value>)', 400: 'rgb(var(--red-text) / <alpha-value>)' },
             amber: { 300: 'rgb(var(--amber-text) / <alpha-value>)', 400: 'rgb(var(--amber-text) / <alpha-value>)' },
             cyan: {
@@ -29,40 +29,34 @@
               400: 'rgb(var(--cyan-text) / <alpha-value>)', 900: 'rgb(var(--cyan-900) / <alpha-value>)',
               950: 'rgb(var(--cyan-950) / <alpha-value>)',
             },
-            indigo: { 300: 'rgb(var(--indigo-text) / <alpha-value>)' },
-            accent: '#10b981',
-            warn: '#f59e0b',
-            danger: '#ef4444',
           }
         }
       }
     };
   </script>
+  <link rel="stylesheet" href="/static/dashboard.css" />
   <style>
     :root {
       color-scheme: light;
-      --canvas: 241 245 249; --panel: 255 255 255; --card: 248 250 252;
-      --slate-100: 15 23 42; --slate-200: 30 41 59; --slate-300: 51 65 85;
-      --slate-400: 71 85 105; --slate-500: 100 116 139; --slate-600: 148 163 184;
-      --slate-700: 203 213 225; --slate-800: 226 232 240; --slate-900: 241 245 249;
-      --green-text: 4 120 87; --red-text: 185 28 28; --amber-text: 146 64 14;
-      --cyan-text: 14 116 144; --indigo-text: 67 56 202;
-      --cyan-900: 207 250 254; --cyan-950: 236 254 255;
+      --canvas: 238 243 249; --panel: 255 255 255; --card: 243 247 251;
+      --slate-100: 17 31 43; --slate-200: 36 54 70; --slate-300: 51 70 88;
+      --slate-400: 71 89 107; --slate-500: 85 102 119; --slate-600: 95 113 131;
+      --slate-700: 183 201 216; --slate-800: 211 224 235; --slate-900: 228 237 245;
+      --red-text: 164 49 41; --amber-text: 131 78 16;
+      --cyan-text: 18 106 122;
+      --cyan-900: 212 234 243; --cyan-950: 228 242 247;
     }
     .dark {
       color-scheme: dark;
-      --canvas: 11 17 32; --panel: 17 24 39; --card: 22 32 51;
-      --slate-100: 241 245 249; --slate-200: 226 232 240; --slate-300: 203 213 225;
-      --slate-400: 148 163 184; --slate-500: 100 116 139; --slate-600: 71 85 105;
-      --slate-700: 51 65 85; --slate-800: 30 41 59; --slate-900: 15 23 42;
-      --green-text: 110 231 183; --red-text: 248 113 113; --amber-text: 252 211 77;
-      --cyan-text: 103 232 249; --indigo-text: 165 180 252;
-      --cyan-900: 22 78 99; --cyan-950: 8 51 68;
+      --canvas: 10 20 30; --panel: 17 31 43; --card: 21 38 50;
+      --slate-100: 229 237 240; --slate-200: 216 229 235; --slate-300: 192 210 222;
+      --slate-400: 145 166 177; --slate-500: 137 162 178; --slate-600: 129 151 168;
+      --slate-700: 64 87 103; --slate-800: 35 54 67; --slate-900: 14 26 39;
+      --red-text: 237 141 123; --amber-text: 231 188 117;
+      --cyan-text: 88 211 204;
+      --cyan-900: 24 57 75; --cyan-950: 18 41 57;
     }
-    body { font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    .risk-bar { transition: width 0.35s ease; }
-    .row-active { background: rgba(16, 185, 129, 0.12) !important; border-left: 3px solid #10b981; }
-    :focus-visible { outline: 2px solid rgb(var(--green-text)); outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
     select option { background: rgb(var(--panel)); color: rgb(var(--slate-100)); }
     ::-webkit-scrollbar { width: 7px; height: 7px; }
@@ -70,292 +64,351 @@
   </style>
 </head>
 <body class="bg-slatebg text-slate-100 min-h-screen">
-  <!-- TOP NAVIGATION BAR -->
-  <header class="sticky top-0 z-30 border-b border-slate-800 bg-slatebg/95 backdrop-blur">
-    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-lg">
-          ⚡
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-base font-bold tracking-tight text-slate-100">LeafGuard Predictive Maintenance</h1>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
-              100% LOCAL AI
-            </span>
-            <span id="llmBadge" role="status" aria-live="polite" class="text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-medium">
-              AI: checking local backend…
-            </span>
-          </div>
-          <p id="subtitleText" class="text-xs text-slate-400">
-            Прогноз отказов оборудования на 7 дней · Жабдық ақауларын 7 күнге болжау
-          </p>
-        </div>
+  <header class="masthead">
+    <div class="page-width masthead-inner">
+      <div class="wordmark">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 4c-8 0-14 4-14 10a5 5 0 0 0 5 5c6 0 10-6 9-15Z"/><path d="M4 21c3-6 7-9 12-12"/>
+          </svg>
+        </span>
+        <span>LeafGuard<span class="brand-ai"> AI</span></span>
       </div>
-
-      <!-- CONTROLS: Date + Filters + Language + Actions -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center bg-card border border-slate-700 rounded-lg overflow-hidden">
-          <button id="prevDayBtn" title="Предыдущий день" class="px-2.5 py-1.5 hover:bg-slate-700 text-slate-300 text-sm">◀</button>
-          <select id="dateSelect" aria-label="Дата / Күн" class="bg-transparent px-2 py-1.5 text-sm font-mono text-slate-100"></select>
-          <button id="nextDayBtn" title="Следующий день" class="px-2.5 py-1.5 hover:bg-slate-700 text-slate-300 text-sm">▶</button>
+      <span id="llmBadge" role="status" aria-live="polite" class="backend-status">Проверка локальной модели…</span>
+      <div class="masthead-actions">
+        <div class="language-switch" role="group" aria-label="Язык интерфейса" data-i18n-aria="language">
+          <button type="button" data-lang="ru" class="lang-btn" aria-pressed="true" data-i18n-aria="russian">RU</button>
+          <button type="button" data-lang="kk" class="lang-btn" aria-pressed="false" data-i18n-aria="kazakh">KZ</button>
         </div>
-
-        <select id="workshopSelect" aria-label="Цех / Цех" class="bg-card border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-200">
-          <option value="ALL">Все цехи / Барлық цех</option>
-        </select>
-
-        <select id="typeSelect" aria-label="Тип оборудования / Жабдық түрі" class="bg-card border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-200">
-          <option value="ALL">Все типы / Барлық түрлер</option>
-        </select>
-
-        <!-- Language Switcher -->
-        <div class="flex bg-card border border-slate-700 rounded-lg p-0.5 text-xs font-semibold">
-          <button data-lang="both" class="lang-btn px-2.5 py-1 rounded-md bg-emerald-600 text-white">RU + KZ</button>
-          <button data-lang="ru" class="lang-btn px-2.5 py-1 rounded-md text-slate-300 hover:text-slate-100">RU</button>
-          <button data-lang="kk" class="lang-btn px-2.5 py-1 rounded-md text-slate-300 hover:text-slate-100">KZ</button>
-        </div>
-
-        <button id="themeToggle" type="button" aria-label="Светлая тема / Light theme" aria-pressed="false" class="px-3 py-1.5 rounded-lg bg-card hover:bg-slate-800 border border-slate-700 text-slate-100 text-xs font-semibold">
-          ☀ Светлая / Light
-        </button>
-        <button id="exportShiftBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold">
-          ⬇ Сводка CSV
-        </button>
-        <button id="openUploadBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
-          ⬆ CSV Прогноз
-        </button>
-        <button id="openMetricsBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold">
-          📊 ML Метрики
+        <button id="themeToggle" type="button" class="masthead-button theme-toggle" aria-label="Светлая тема" title="Светлая тема">
+          <svg class="theme-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>
+          </svg>
+          <svg class="theme-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/>
+          </svg>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-[1600px] mx-auto px-4 py-4 space-y-4">
-    <div id="dashboardStatus" role="status" aria-live="polite" class="hidden rounded-lg border border-slate-700 bg-card p-3 text-sm text-slate-200"></div>
-    <!-- 4 SHIFT KPI CARDS (10-second shift overview) -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="bg-panel border border-red-500/30 rounded-xl p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider" data-i18n="kpi_crit">Критический риск (≥65%) · Сыни қауіп</div>
-        <div class="mt-1 flex items-baseline gap-2">
-          <span id="kpiCritical" class="text-3xl font-extrabold text-red-400">—</span>
-          <span class="text-xs text-red-300/80">ед. / бірл.</span>
+  <main class="page-width dashboard">
+    <div class="page-heading">
+      <div>
+        <h1 id="dashboardTitle" data-i18n="heading">Мониторинг оборудования</h1>
+        <p id="subtitleText" data-i18n="subtitle">Прогноз отказов на 7 дней</p>
+      </div>
+      <div class="page-actions">
+        <button id="openMetricsBtn" type="button" class="control" data-i18n="metrics">Метрики модели</button>
+        <button id="exportShiftBtn" type="button" class="control" data-i18n="exportShift">Сводка CSV</button>
+        <button id="openUploadBtn" type="button" class="control control-primary" data-i18n="csvForecast">Прогноз по CSV</button>
+      </div>
+    </div>
+
+    <!-- Adapted from https://blocks.tremor.so/blocks/filterbar -->
+    <section class="filterbar surface" aria-label="Фильтры сводки" data-i18n-aria="filters">
+      <div class="filter-field">
+        <label id="dateLabel" for="dateSelect" data-i18n="forecastDate">Дата прогноза</label>
+        <div class="date-control">
+          <button id="prevDayBtn" type="button" aria-label="Предыдущий день" title="Предыдущий день" data-i18n-aria="previousDay" data-i18n-title="previousDay" class="date-arrow date-arrow-prev"></button>
+          <select id="dateSelect"></select>
+          <button id="nextDayBtn" type="button" aria-label="Следующий день" title="Следующий день" data-i18n-aria="nextDay" data-i18n-title="nextDay" class="date-arrow"></button>
         </div>
       </div>
-      <div class="bg-panel border border-amber-500/30 rounded-xl p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider" data-i18n="kpi_elev">Повышенный риск (30–65%) · Жоғары қауіп</div>
-        <div class="mt-1 flex items-baseline gap-2">
-          <span id="kpiElevated" class="text-3xl font-extrabold text-amber-400">—</span>
-          <span class="text-xs text-amber-300/80">ед. / бірл.</span>
-        </div>
+      <div class="filter-field">
+        <label id="workshopLabel" for="workshopSelect" data-i18n="workshop">Цех</label>
+        <select id="workshopSelect">
+          <option value="ALL">Все цехи</option>
+        </select>
       </div>
-      <div class="bg-panel border border-slate-800 rounded-xl p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider" data-i18n="kpi_total">Оборудования под контролем · Бақылауда</div>
-        <div class="mt-1 flex items-baseline gap-2">
-          <span id="kpiTotal" class="text-3xl font-extrabold text-emerald-400">—</span>
-          <span class="text-xs text-slate-400">агрегатов</span>
-        </div>
-      </div>
-      <div class="bg-panel border border-slate-800 rounded-xl p-4">
-        <div class="text-xs text-slate-400 uppercase tracking-wider" data-i18n="kpi_threat">Главная угроза смены · Негізгі қауіп</div>
-        <div id="kpiThreat" class="mt-1.5 text-sm font-bold text-cyan-300 leading-snug">—</div>
+      <div class="filter-field">
+        <label id="typeLabel" for="typeSelect" data-i18n="type">Тип оборудования</label>
+        <select id="typeSelect">
+          <option value="ALL">Все типы оборудования</option>
+        </select>
       </div>
     </section>
 
-    <section class="bg-panel border border-slate-800 rounded-xl p-3" aria-labelledby="workshopSummaryTitle">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 id="workshopSummaryTitle" class="text-xs font-bold text-slate-100">Риск по цехам / Цехтар бойынша қауіп</h2>
-        <span class="text-[11px] text-slate-400">Нажмите для фильтра · ← → даты · ↑ ↓ Топ-10</span>
+    <div id="dashboardStatus" role="status" aria-live="polite" class="hidden dashboard-notice"></div>
+
+    <!-- CategoryBar layout adapted from https://blocks.tremor.so/blocks/kpi-cards -->
+    <section class="shift-summary surface" aria-label="Сводка смены" data-i18n-aria="shiftSummary">
+      <div class="shift-counts">
+        <div class="shift-count"><span class="shift-label" data-i18n="monitored">Под контролем</span><strong id="kpiTotal">—</strong></div>
+        <div class="shift-count"><span class="shift-label" data-i18n="critical">Критический риск</span><strong id="kpiCritical" class="severity-critical">—</strong><span class="shift-threshold" data-i18n="criticalThreshold">65% и выше</span></div>
+        <div class="shift-count"><span class="shift-label" data-i18n="elevated">Повышенный риск</span><strong id="kpiElevated" class="severity-elevated">—</strong><span class="shift-threshold" data-i18n="elevatedThreshold">30% ≤ риск &lt; 65%</span></div>
       </div>
-      <div id="workshopSummary" class="flex gap-2 overflow-x-auto pb-1" aria-label="Фильтр по цехам"></div>
+      <div class="shift-threat">
+        <span class="shift-label" data-i18n="topThreat">Главная угроза смены</span>
+        <strong id="kpiThreat">—</strong>
+        <div class="category-bar" aria-hidden="true">
+          <span id="shiftCriticalBar" class="segment-critical"></span><span id="shiftElevatedBar" class="segment-elevated"></span>
+        </div>
+      </div>
     </section>
 
-    <!-- MAIN SPLIT WORKSPACE: LEFT TOP-10 LIST + RIGHT DEEP-DIVE DIAGNOSTIC CARD -->
-    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-      <!-- LEFT: TOP-10 RISKIEST EQUIPMENT -->
-      <div class="xl:col-span-5 bg-panel border border-slate-800 rounded-xl overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+    <section class="workshops" aria-labelledby="workshopSummaryTitle">
+      <div class="section-heading">
+        <h2 id="workshopSummaryTitle" data-i18n="riskByWorkshop">Риск по цехам</h2>
+        <div class="workshop-legend" aria-hidden="true"><span><i class="legend-critical"></i><b data-i18n="critical">Критический риск</b></span><span><i class="legend-elevated"></i><b data-i18n="elevated">Повышенный риск</b></span></div>
+      </div>
+      <div id="workshopSummary" class="workshop-grid" aria-label="Фильтр по цехам" data-i18n-aria="workshopsFilter"></div>
+    </section>
+
+    <section class="workspace">
+      <!-- Adapted from https://blocks.tremor.so/blocks/bar-lists -->
+      <div class="surface ranking" aria-labelledby="rankingTitle">
+        <div class="ranking-header">
           <div>
-            <h2 class="text-sm font-bold text-slate-100">🔥 Топ-10 самых рискованных устройств / Ең қауіпті 10 жабдық</h2>
-            <p class="text-[11px] text-slate-400">Нажмите на устройство для графиков, SHAP и чек-листа ТОиР</p>
+            <h2 id="rankingTitle" data-i18n="ranking">Оборудование по риску</h2>
+            <p data-i18n="topTen">10 агрегатов с наибольшим риском</p>
           </div>
-          <span id="activeDatePill" class="text-xs font-mono px-2 py-1 rounded bg-slate-800 text-emerald-300"></span>
+          <time id="activeDatePill" class="date-label"></time>
         </div>
-        <div id="top10Container" class="divide-y divide-slate-800/80 max-h-[820px] overflow-y-auto"></div>
+        <div id="top10Container"></div>
       </div>
 
-      <!-- RIGHT: DEEP-DIVE ENGINEERING DIAGNOSTIC CARD -->
-      <div class="xl:col-span-7 space-y-4">
-        <div id="detailStatus" role="status" class="hidden bg-panel border border-slate-800 rounded-xl p-6 text-sm text-slate-400"></div>
-        <div id="detailPanel" class="bg-panel border border-slate-800 rounded-xl p-4 space-y-4">
+      <div class="detail-column">
+        <div id="detailStatus" role="status" class="hidden surface p-6 text-sm text-slate-400"></div>
+        <article id="detailPanel" class="hidden surface space-y-4" aria-labelledby="detAssetId">
           <!-- Header -->
-          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div class="detail-top flex flex-wrap items-start justify-between gap-3">
             <div>
               <div class="flex items-center gap-2 flex-wrap">
-                <span id="detAssetId" class="text-2xl font-extrabold text-slate-100 font-mono">—</span>
+                <h2 id="detAssetId">—</h2>
                 <span id="detTypeBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700"></span>
                 <span id="detWorkshopBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700"></span>
-                <span id="detRepairBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"></span>
+                <span id="detRepairBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-cyan-400/15 text-cyan-300 border border-cyan-400/30"></span>
               </div>
-              <div id="detFaultTitle" class="mt-1.5 text-sm font-semibold text-amber-300"></div>
+              <div id="detFaultTitle" class="mt-1.5 text-sm font-semibold text-slate-300"></div>
             </div>
             <div class="flex items-center gap-2">
               <div class="text-right">
-                <div class="text-[10px] uppercase text-slate-400">Риск 7д / 7к қауіп</div>
+                <div class="text-[10px] uppercase text-slate-400" data-i18n="risk7">Риск на 7 дней</div>
                 <div id="detRiskPct" class="text-2xl font-black text-red-400">—</div>
               </div>
-              <button id="printOrderBtn" class="ml-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
-                🖨️ Наряд ТОиР
+              <button id="printOrderBtn" type="button" class="control control-primary" data-i18n="order">
+                Наряд ТОиР
               </button>
             </div>
           </div>
 
-          <!-- BILINGUAL GROUNDED EXPLANATION BOX (RU + KZ) -->
-          <div class="rounded-xl bg-card border border-slate-700/80 p-3.5 space-y-2.5">
+          <!-- INTERACTIVE SENSOR CHART: ACTUAL vs COUNTERFACTUAL NORM -->
+          <section class="detail-section" aria-labelledby="sensorTitle">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 id="sensorTitle" data-i18n="sensorTitle">Показания датчика и ожидаемая норма</h3>
+              <div id="sensorTabs" class="flex flex-wrap gap-1"></div>
+            </div>
+            <div id="sensorChart" class="w-full h-[230px]" role="img" aria-label="Показания датчика и ожидаемая норма за 35 дней" data-i18n-aria="sensorAria"></div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-4 flex-wrap">
+              <span><i class="chart-key chart-key-actual"></i><span data-i18n="actual">Показание</span></span>
+              <span><i class="chart-key chart-key-expected"></i><span data-i18n="expected">Норма при нагрузке и погоде</span></span>
+              <span><i class="chart-key chart-key-repair"></i><span data-i18n="repairDate">Дата ремонта</span></span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700/60">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h3 class="text-xs font-bold text-slate-200" data-i18n="riskTrend">Риск отказа за 35 дней, %</h3>
+                <span id="riskTrendSummary" class="text-[11px] text-slate-400"></span>
+              </div>
+              <div id="riskTrendChart" class="w-full h-[150px]" role="img" aria-label="Риск отказа за последние 35 дней" data-i18n-aria="riskTrendAria"></div>
+              <p id="riskTrendNote" class="text-[11px] text-slate-400"></p>
+            </div>
+          </section>
+
+          <!-- GROUNDED EXPLANATION IN THE SELECTED LANGUAGE -->
+          <section class="detail-section space-y-2.5" aria-labelledby="explanationTitle">
             <div class="flex items-center justify-between flex-wrap gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                🤖 Инженерное пояснение (RU / KZ)
-              </span>
-              <span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                ✓ Numeric Guardrail • числа сверяются с фактами
-              </span>
+              <h3 id="explanationTitle" data-i18n="explanation">Инженерное пояснение</h3>
+              <span class="text-xs text-slate-400" data-i18n="factCheck">Числа сверяются с данными</span>
             </div>
             <div id="explRuBox" class="text-sm text-slate-100 leading-relaxed">
-              <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 mr-1.5">RU</span>
               <span id="explRuText">—</span>
             </div>
-            <div id="explKkBox" class="text-sm text-slate-200 leading-relaxed border-t border-slate-700/60 pt-2">
-              <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-900/70 text-cyan-200 mr-1.5">KZ</span>
+            <div id="explKkBox" class="text-sm text-slate-200 leading-relaxed" lang="kk">
               <span id="explKkText">—</span>
             </div>
             <!-- Key Sensor Deviation Chips -->
             <div id="devChips" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
-          </div>
-
-          <!-- INTERACTIVE SENSOR CHART: ACTUAL vs COUNTERFACTUAL NORM -->
-          <div class="rounded-xl bg-card border border-slate-700/80 p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <div class="text-xs font-bold text-slate-200">
-                📈 Факт датчика vs Ожидаемая норма при текущей нагрузке и погоде (35 дней)
-              </div>
-              <div id="sensorTabs" class="flex flex-wrap gap-1"></div>
-            </div>
-            <div id="sensorChart" class="w-full h-[270px]"></div>
-            <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-4 flex-wrap">
-              <span><span class="inline-block w-3 h-0.5 bg-red-500 align-middle mr-1"></span>Факт</span>
-              <span><span class="inline-block w-3 h-0.5 border-t-2 border-dashed border-cyan-400 align-middle mr-1"></span>Норма при нагрузке</span>
-              <span><span class="inline-block w-3 h-0.5 border-t-2 border-dotted border-emerald-400 align-middle mr-1"></span>Дата ремонта (сброс цикла)</span>
-            </div>
-            <div class="mt-3 pt-3 border-t border-slate-700/60">
-              <div class="flex flex-wrap justify-between items-center gap-2">
-                <h3 class="text-xs font-bold text-slate-200">Риск отказа, % / Ақау қаупі · 35 дней</h3>
-                <span id="riskTrendSummary" class="text-[11px] text-slate-400"></span>
-              </div>
-              <div id="riskTrendChart" class="w-full h-[150px]" role="img" aria-label="Риск отказа за последние 35 дней"></div>
-              <p id="riskTrendNote" class="text-[11px] text-slate-400"></p>
-            </div>
-          </div>
+          </section>
 
           <!-- SHAP FACTORS + MAINTENANCE CHECKLIST -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <div class="rounded-xl bg-card border border-slate-700/80 p-3">
-              <div class="text-xs font-bold text-slate-200 mb-2">🔍 Главные факторы риска (SHAP)</div>
-              <div id="shapChart" class="w-full h-[200px]"></div>
-            </div>
-            <div class="rounded-xl bg-card border border-slate-700/80 p-3 flex flex-col justify-between">
+          <div class="detail-section grid grid-cols-1 2xl:grid-cols-2 gap-4">
+            <section class="min-w-0" aria-labelledby="shapTitle">
+              <h3 id="shapTitle" data-i18n="shap">Факторы риска (SHAP)</h3>
+              <div id="shapChart" class="w-full h-[200px]" role="img" aria-label="Вклад признаков в прогноз риска" data-i18n-aria="shapAria"></div>
+            </section>
+            <section class="min-w-0 flex flex-col justify-between" aria-labelledby="checklistTitle">
               <div>
-                <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-xs font-bold text-slate-200">🛠️ Чек-лист для бригады ТОиР</span>
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-1.5">
+                  <h3 id="checklistTitle" data-i18n="checklist">Чек-лист для бригады</h3>
                   <span id="urgencyBadge" class="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"></span>
                 </div>
                 <ul id="checklistUl" class="space-y-1.5 text-xs text-slate-200 mt-2"></ul>
               </div>
               <div id="faultProbBar" class="mt-3 pt-2 border-t border-slate-700/60 text-[11px] text-slate-400"></div>
-            </div>
+            </section>
           </div>
 
           <!-- LOCAL AI ENGINEER COPILOT CHAT -->
-          <div class="rounded-xl bg-card border border-slate-700/80 p-3 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-cyan-300">💬 Локальный ИИ-помощник инженера (Soup LLM / Grounded Copilot)</span>
+          <section class="detail-section space-y-2" aria-labelledby="chatTitle">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="chatTitle" data-i18n="chat">Чат с помощником</h3>
               <div class="flex gap-1 flex-wrap">
-                <button class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-q="Что проверить бригаде в первую очередь?">Что проверить?</button>
-                <button class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-q="Какие датчики сильнее всего отклонились от нормы?">Отклонения?</button>
-                <button class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-200" data-q="Бригада нені тексеруі керек?">Қазақша жоспар</button>
+                <button type="button" class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-i18n="checkQuick" data-q="checkQuestion">Что проверить?</button>
+                <button type="button" class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-i18n="deviationsQuick" data-q="deviationsQuestion">Отклонения</button>
               </div>
             </div>
-            <div id="chatLog" class="max-h-40 overflow-y-auto space-y-2 text-xs"></div>
+            <div id="chatLog" role="log" aria-label="Сообщения помощника" data-i18n-aria="chatLog" class="max-h-40 overflow-y-auto text-sm"></div>
             <form id="chatForm" class="flex gap-2">
-              <input id="chatInput" type="text" placeholder="Задайте вопрос по этому агрегату (RU или KZ)..."
-                     class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:border-emerald-500" />
-              <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold">
+              <input id="chatInput" type="text" aria-label="Вопрос по агрегату" placeholder="Вопрос по агрегату" data-i18n-aria="question" data-i18n-placeholder="question"
+                     class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-400" />
+              <button type="submit" class="control control-primary" data-i18n="send">
                 Отправить
               </button>
             </form>
-          </div>
-        </div>
+          </section>
+        </article>
       </div>
     </section>
   </main>
 
   <!-- LIVE CSV PREDICTION MODAL -->
-  <div id="uploadModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-    <div class="bg-panel border border-slate-700 rounded-2xl max-w-xl w-full p-5 space-y-4">
+  <dialog id="uploadModal" class="dashboard-dialog hidden" aria-labelledby="uploadTitle">
+    <div class="p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-slate-100">⬆ Локальный расчёт прогнозов по CSV</h3>
-        <button id="closeUploadBtn" aria-label="Закрыть" class="text-slate-400 hover:text-slate-100 text-lg">✕</button>
+        <h2 id="uploadTitle" class="text-lg font-extrabold" data-i18n="csvForecast">Прогноз по CSV</h2>
+        <button id="closeUploadBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">×</button>
       </div>
-      <p class="text-xs text-slate-400">
-        Загрузите файл показаний датчиков (формат <code>test.csv</code>). Расчёт выполняется 100% локально обученным ансамблем без внешних API.
+      <p class="text-xs text-slate-400" data-i18n="csvInstructions">
+        Выберите CSV с показаниями в формате test.csv. Прогноз рассчитывается на этом компьютере.
       </p>
-      <input id="csvFileInput" type="file" accept=".csv" class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white hover:file:bg-indigo-500" />
-      <button id="runCsvBtn" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">
-        Запустить локальный инференс
+      <input id="csvFileInput" type="file" accept=".csv" hidden />
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="chooseCsvBtn" type="button" class="control" aria-describedby="csvFileName" data-i18n="chooseFile">Выбрать файл</button>
+        <span id="csvFileName" role="status" class="min-w-0 break-all text-sm text-slate-300">Файл не выбран</span>
+      </div>
+      <button id="runCsvBtn" type="button" class="control control-primary w-full">
+        Рассчитать прогноз
       </button>
+      <p id="csvError" role="alert" class="text-sm text-red-400"></p>
       <div id="csvResultBox" class="hidden space-y-2 text-xs bg-card p-3 rounded-xl border border-slate-700"></div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ML METRICS & TRANSPARENCY MODAL -->
-  <div id="metricsModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-    <div class="bg-panel border border-slate-700 rounded-2xl max-w-2xl w-full p-5 space-y-4">
+  <dialog id="metricsModal" class="dashboard-dialog hidden" aria-labelledby="metricsTitle">
+    <div class="p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-slate-100">📊 Валидация модели и прозрачность (Temporal + Unseen Assets CV)</h3>
-        <button id="closeMetricsBtn" aria-label="Закрыть" class="text-slate-400 hover:text-slate-100 text-lg">✕</button>
+        <h2 id="metricsTitle" class="text-lg font-extrabold" data-i18n="validating">Проверка модели</h2>
+        <button id="closeMetricsBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">×</button>
       </div>
       <div id="metricsContent" class="space-y-3 text-xs"></div>
     </div>
-  </div>
+  </dialog>
 
+  <script src="/static/i18n.js"></script>
   <script>
     const STATE = {
       meta: null,
       overview: null,
       detail: null,
-      lang: 'both', // 'both' | 'ru' | 'kk'
+      lang: 'ru',
       selectedDate: null,
       selectedAsset: null,
       selectedSensor: null,
       overviewRequest: 0,
       detailRequest: 0,
       overviewLoading: false,
+      dashboardStatus: '',
+      detailStatus: '',
+      aiBackend: null,
+      csvError: '',
+      csvResult: null,
     };
 
     const $ = (id) => document.getElementById(id);
+    const t = (key, values) => translate(key, STATE.lang, values);
+    const localField = (item, key) => item?.[`${key}_${STATE.lang}`];
+    const escapeText = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const sharePct = (count, total) => total > 0 ? Math.min(100, Math.max(0, 100 * count / total)) : 0;
+    const workshopLabel = (name) => `${t('workshop')} ${String(name).replace(/^Workshop_(\d+)$/i, '$1')}`;
+    const unitLabel = (unit) => STATE.lang === 'kk' && unit === 'м³/ч' ? 'м³/сағ' : unit;
+    const faultLabel = (code) => localField(STATE.meta?.fault_meta?.[code], 'name') ?? t('unknownFault');
+
+    function renderFilterChoices() {
+      const meta = STATE.meta;
+      const labelIndex = STATE.lang === 'kk' ? 1 : 0;
+      for (const [id, items] of [
+        ['workshopSelect', [['ALL', t('allWorkshops')], ...(meta?.workshops || []).map(key => [key, workshopLabel(key)])]],
+        ['typeSelect', [['ALL', t('allTypes')], ...(meta?.asset_types || []).map(key => [key, meta.asset_type_labels?.[key]?.[labelIndex] ?? key])]],
+      ]) {
+        const select = $(id);
+        const selected = select.value;
+        select.replaceChildren();
+        items.forEach(([key, label]) => {
+          const option = document.createElement('option');
+          option.value = key;
+          option.textContent = label;
+          select.appendChild(option);
+        });
+        select.value = items.some(([key]) => key === selected) ? selected : 'ALL';
+      }
+    }
+
+    function setLanguage(language, persist = true) {
+      STATE.lang = language === 'kk' ? 'kk' : 'ru';
+      document.documentElement.lang = STATE.lang;
+      document.title = t('pageTitle');
+      document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+      for (const [attribute, key] of [['aria-label', 'i18nAria'], ['title', 'i18nTitle'], ['placeholder', 'i18nPlaceholder']]) {
+        const selector = attribute === 'aria-label' ? 'aria' : attribute;
+        document.querySelectorAll(`[data-i18n-${selector}]`).forEach(el => el.setAttribute(attribute, t(el.dataset[key])));
+      }
+      document.querySelectorAll('.lang-btn').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.lang === STATE.lang)));
+      if (persist) {
+        try { localStorage.setItem('leafguard-language', STATE.lang); } catch {}
+      }
+      renderThemeLabel();
+      renderAiBackendStatus();
+      renderFilterChoices();
+      renderShiftKpis(STATE.overview?.kpis);
+      if (STATE.overview) renderWorkshopSummary();
+      if (STATE.meta || STATE.dashboardStatus) renderTop10();
+      if (STATE.detail) renderDetail();
+      if (!$('metricsModal').classList.contains('hidden')) renderMetricsModal();
+      setDashboardStatus(STATE.dashboardStatus);
+      setDetailStatus(STATE.detailStatus);
+      renderCsvState();
+      $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    }
+
+    function renderShiftKpis(kpis) {
+      $('kpiCritical').textContent = kpis?.critical_count ?? '—';
+      $('kpiElevated').textContent = kpis?.elevated_count ?? '—';
+      $('kpiTotal').textContent = kpis?.total_monitored ?? '—';
+      $('kpiThreat').textContent = kpis ? (STATE.lang === 'kk' ? kpis.top_threat_kk : kpis.top_threat_ru) : '—';
+      $('shiftCriticalBar').style.width = `${sharePct(kpis?.critical_count, kpis?.total_monitored)}%`;
+      $('shiftElevatedBar').style.width = `${sharePct(kpis?.elevated_count, kpis?.total_monitored)}%`;
+    }
 
     function chartTheme() {
       return document.documentElement.classList.contains('dark')
-        ? { text: '#cbd5e1', grid: '#334155', background: '#0f172a', danger: '#f87171', norm: '#22d3ee', healthy: '#34d399', elevated: '#fbbf24' }
-        : { text: '#334155', grid: '#cbd5e1', background: '#ffffff', danger: '#b91c1c', norm: '#0e7490', healthy: '#047857', elevated: '#92400e' };
+        ? { text: '#cbd5e1', grid: '#233643', background: '#111f2b', danger: '#ed8d7b', norm: '#58d3cc', healthy: '#86aee2', elevated: '#e7bc75' }
+        : { text: '#334155', grid: '#d3e0eb', background: '#ffffff', danger: '#b4483c', norm: '#126a7a', healthy: '#405e8e', elevated: '#885515' };
+    }
+
+    function renderThemeLabel() {
+      const label = t(document.documentElement.classList.contains('dark') ? 'lightTheme' : 'darkTheme');
+      const button = $('themeToggle');
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
     }
 
     function setTheme(theme, persist = true) {
       const light = theme === 'light';
       document.documentElement.classList.toggle('dark', !light);
-      $('themeToggle').textContent = light ? '☾ Тёмная / Dark' : '☀ Светлая / Light';
-      $('themeToggle').setAttribute('aria-pressed', String(light));
-      $('themeToggle').title = light ? 'Включить тёмную тему / Switch to dark' : 'Для проектора: светлая тема / Switch to light';
+      renderThemeLabel();
       if (persist) {
         try { localStorage.setItem('leafguard-theme', theme); } catch {}
       }
@@ -366,15 +419,17 @@
       }
     }
 
-    function setDashboardStatus(message) {
-      $('dashboardStatus').textContent = message;
-      $('dashboardStatus').classList.toggle('hidden', !message);
+    function setDashboardStatus(key) {
+      STATE.dashboardStatus = key;
+      $('dashboardStatus').textContent = key ? t(key) : '';
+      $('dashboardStatus').classList.toggle('hidden', !key);
     }
 
-    function setDetailStatus(message) {
-      $('detailStatus').textContent = message;
-      $('detailStatus').classList.toggle('hidden', !message);
-      $('detailPanel').classList.toggle('hidden', Boolean(message));
+    function setDetailStatus(key) {
+      STATE.detailStatus = key;
+      $('detailStatus').textContent = key ? t(key) : '';
+      $('detailStatus').classList.toggle('hidden', !key);
+      $('detailPanel').classList.toggle('hidden', !STATE.detail);
     }
 
     function updateDateButtons() {
@@ -406,25 +461,37 @@
       active?.focus({ preventScroll: true });
     }
 
+    function aiSourceLabel(source, language = STATE.lang) {
+      if (source.startsWith('soup_gguf:')) return translate('aiLocal', language, { model: 'Soup Qwen2.5-3B (GGUF)' });
+      if (source.startsWith('local_ollama:')) return translate('aiLocal', language, { model: 'Ollama' });
+      return translate('aiDeterministic', language);
+    }
+
     function renderAiBackendStatus(status) {
-      const current = status || STATE.meta?.ai_backend || {};
-      const name = current.backend_name || STATE.meta?.llm_backend || 'deterministic_grounded';
-      const label = current.display_label || (name.startsWith('soup_gguf:')
-        ? 'Local Soup Qwen2.5-3B RU/KZ (GGUF)'
-        : name.startsWith('local_ollama:') ? 'Local Ollama RU/KZ' : 'Deterministic SHAP Engine');
-      const stats = current.response_stats || {};
+      if (status) STATE.aiBackend = status;
+      const current = STATE.aiBackend ?? STATE.meta?.ai_backend;
+      if (!current && !STATE.meta) {
+        $('llmBadge').textContent = t('aiChecking');
+        return;
+      }
+      const name = current?.backend_name || STATE.meta?.llm_backend || 'deterministic_grounded';
+      const label = aiSourceLabel(name);
+      const stats = current?.response_stats || {};
       const rate = stats.returned_pass_rate;
       const measured = stats.total > 0 && Number.isFinite(rate);
       const percent = measured ? (rate === 1 ? '100' : String(Math.floor(rate * 1000) / 10)) : null;
-      $('llmBadge').textContent = `AI: ${label}${measured ? ` · Guardrail ${percent}%` : ' · Numeric guardrail enabled'}`;
+      $('llmBadge').textContent = `${t('ai')}: ${label} · ${measured ? t('aiChecked', { percent }) : t('aiCheckReady')}`;
       $('llmBadge').setAttribute('title', measured
-        ? `Numeric checks on ${stats.total} returned responses, including deterministic fallbacks. Numeric matching does not prove semantic correctness. Native retries: ${stats.retries || 0}; fallbacks: ${stats.fallbacks || 0}.`
-        : 'Local backend availability. No response sample measured yet; every returned response is checked.');
+        ? t('aiSampleTitle', { total: stats.total, retries: stats.retries || 0, fallbacks: stats.fallbacks || 0 })
+        : t('aiWaitingTitle'));
     }
 
     async function init() {
       bindEvents();
       setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
+      let language;
+      try { language = localStorage.getItem('leafguard-language'); } catch {}
+      setLanguage(language, false);
       updateDateButtons();
       try {
         const healthResponse = await fetch('/api/health');
@@ -434,7 +501,7 @@
         renderAiBackendStatus();
       }
       const res = await fetch('/api/meta');
-      if (!res.ok) throw new Error('Не удалось загрузить данные дашборда');
+      if (!res.ok) throw new Error('Dashboard metadata is unavailable');
       STATE.meta = await res.json();
       renderAiBackendStatus(STATE.meta.ai_backend);
 
@@ -447,20 +514,7 @@
       STATE.selectedDate = STATE.meta.default_date;
       dateSel.value = STATE.selectedDate;
 
-      const wsSel = $('workshopSelect');
-      STATE.meta.workshops.forEach(w => {
-        const opt = document.createElement('option');
-        opt.value = w; opt.textContent = `Цех ${w}`;
-        wsSel.appendChild(opt);
-      });
-
-      const typeSel = $('typeSelect');
-      STATE.meta.asset_types.forEach(t => {
-        const lbl = STATE.meta.asset_type_labels[t] || [t, t];
-        const opt = document.createElement('option');
-        opt.value = t; opt.textContent = `${lbl[0]} / ${lbl[1]}`;
-        typeSel.appendChild(opt);
-      });
+      renderFilterChoices();
 
       await loadOverview();
     }
@@ -487,19 +541,12 @@
       $('typeSelect').addEventListener('change', loadOverview);
 
       document.querySelectorAll('.lang-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          STATE.lang = btn.dataset.lang;
-          document.querySelectorAll('.lang-btn').forEach(b => {
-            b.className = 'lang-btn px-2.5 py-1 rounded-md ' + (b === btn ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-slate-100');
-          });
-          renderTop10();
-          if (STATE.detail) renderDetail();
-        });
+        btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
       });
 
       $('printOrderBtn').addEventListener('click', () => {
         if (STATE.selectedAsset && STATE.selectedDate) {
-          window.open(`/api/report/${encodeURIComponent(STATE.selectedAsset)}?date=${encodeURIComponent(STATE.selectedDate)}`, '_blank');
+          window.open(`/api/report/${encodeURIComponent(STATE.selectedAsset)}?date=${encodeURIComponent(STATE.selectedDate)}&lang=${STATE.lang}`, '_blank');
         }
       });
 
@@ -512,47 +559,83 @@
         await sendChat(q);
       });
       document.querySelectorAll('.quick-q').forEach(b => {
-        b.addEventListener('click', () => sendChat(b.dataset.q));
+        b.addEventListener('click', () => sendChat(t(b.dataset.q)));
       });
 
       // Modals & Shift CSV Export
       $('exportShiftBtn').addEventListener('click', () => {
         if (STATE.selectedDate) {
-          window.location.href = `/api/export_shift_csv?date=${encodeURIComponent(STATE.selectedDate)}&top_k=20`;
+          window.location.href = `/api/export_shift_csv?date=${encodeURIComponent(STATE.selectedDate)}&top_k=20&lang=${STATE.lang}`;
         }
       });
-      $('openUploadBtn').addEventListener('click', () => $('uploadModal').classList.remove('hidden'));
-      $('closeUploadBtn').addEventListener('click', () => $('uploadModal').classList.add('hidden'));
-      $('openMetricsBtn').addEventListener('click', () => { renderMetricsModal(); $('metricsModal').classList.remove('hidden'); });
-      $('closeMetricsBtn').addEventListener('click', () => $('metricsModal').classList.add('hidden'));
+      bindDialog('uploadModal', 'openUploadBtn', 'closeUploadBtn');
+      bindDialog('metricsModal', 'openMetricsBtn', 'closeMetricsBtn', renderMetricsModal);
 
+      $('chooseCsvBtn').addEventListener('click', () => $('csvFileInput').click());
+      $('csvFileInput').addEventListener('change', () => {
+        STATE.csvError = '';
+        renderCsvState();
+      });
       $('runCsvBtn').addEventListener('click', async () => {
         const file = $('csvFileInput').files[0];
-        if (!file) return alert('Выберите CSV-файл');
+        if (!file) {
+          STATE.csvError = 'csvMissing';
+          renderCsvState();
+          $('chooseCsvBtn').focus();
+          return;
+        }
         const fd = new FormData();
         fd.append('file', file);
-        $('runCsvBtn').textContent = 'Расчёт...';
+        $('runCsvBtn').disabled = true;
+        STATE.csvError = '';
+        if (STATE.csvResult) URL.revokeObjectURL(STATE.csvResult.url);
+        STATE.csvResult = null;
+        renderCsvState();
         try {
           const r = await fetch('/api/predict_csv', { method: 'POST', body: fd });
-          const data = await r.json();
-          if (!r.ok) throw new Error(data.detail || 'Error');
-          const blob = new Blob([data.predictions_csv], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const box = $('csvResultBox');
-          box.classList.remove('hidden');
-          box.innerHTML = `
-            <div class="text-emerald-400 font-bold">✓ Обработано строк: ${data.n_rows} | Макс. риск: ${(data.max_risk*100).toFixed(1)}%</div>
-            <div class="max-h-40 overflow-y-auto font-mono text-[11px] bg-slate-900 p-2 rounded">
-              ${data.top10.map(x => `row_id=${x.row_id} | risk=${(x.risk_7d*100).toFixed(1)}% | fault=${x.fault_type}`).join('<br>')}
-            </div>
-            <a href="${url}" download="predictions.csv" class="inline-block px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-semibold">⬇ Скачать predictions.csv</a>
-          `;
+          if (r.ok) {
+            const data = await r.json();
+            const blob = new Blob([data.predictions_csv], { type: 'text/csv;charset=utf-8;' });
+            STATE.csvResult = { data, url: URL.createObjectURL(blob) };
+          } else {
+            STATE.csvError = r.status === 400 || r.status === 422 ? 'csvInvalid' : 'csvError';
+          }
         } catch (err) {
-          alert('Ошибка: ' + err.message);
+          STATE.csvError = 'csvError';
         } finally {
-          $('runCsvBtn').textContent = 'Запустить локальный инференс';
+          $('runCsvBtn').disabled = false;
+          renderCsvState();
         }
       });
+    }
+
+    function renderCsvState() {
+      $('csvFileName').textContent = $('csvFileInput').files?.[0]?.name || t('noFile');
+      $('runCsvBtn').textContent = t($('runCsvBtn').disabled ? 'csvWorking' : 'csvAction');
+      $('csvError').textContent = STATE.csvError ? t(STATE.csvError) : '';
+      const box = $('csvResultBox');
+      box.classList.toggle('hidden', !STATE.csvResult);
+      if (!STATE.csvResult) return;
+      const { data, url } = STATE.csvResult;
+      const rows = data.top10.map(row => escapeText(t('csvRow', {
+        id: row.row_id, risk: (row.risk_7d * 100).toFixed(1), fault: faultLabel(row.fault_type),
+      }))).join('<br>');
+      box.innerHTML = `
+        <div class="text-cyan-400 font-bold">${t('csvSummary', { rows: data.n_rows, risk: (data.max_risk * 100).toFixed(1) })}</div>
+        <div class="max-h-40 overflow-y-auto text-xs bg-slate-900 p-2 rounded">${rows}</div>
+        <a href="${url}" download="predictions.csv" class="control control-primary">${t('csvDownload')}</a>
+      `;
+    }
+
+    function bindDialog(id, openId, closeId, beforeOpen) {
+      const dialog = $(id);
+      $(openId).addEventListener('click', () => {
+        beforeOpen?.();
+        dialog.classList.remove('hidden');
+        dialog.showModal();
+      });
+      $(closeId).addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', () => dialog.classList.add('hidden'));
     }
 
     async function loadOverview() {
@@ -561,14 +644,14 @@
       STATE.overviewLoading = true;
       STATE.detail = null;
       updateDateButtons();
-      setDashboardStatus('Загрузка / Жүктелуде…');
-      setDetailStatus('Загрузка выбранной даты…');
+      setDashboardStatus('loading');
+      setDetailStatus('loadingDate');
       const ws = $('workshopSelect').value;
       const tp = $('typeSelect').value;
       const url = `/api/overview?date=${encodeURIComponent(STATE.selectedDate)}&workshop=${encodeURIComponent(ws)}&asset_type=${encodeURIComponent(tp)}&top_k=10`;
       try {
         const res = await fetch(url);
-        if (!res.ok) throw new Error('Не удалось загрузить сводку');
+        if (!res.ok) throw new Error('Overview is unavailable');
         const overview = await res.json();
         if (request !== STATE.overviewRequest) return;
         STATE.overview = overview;
@@ -578,10 +661,8 @@
         updateDateButtons();
 
         $('activeDatePill').textContent = overview.date;
-        $('kpiCritical').textContent = overview.kpis.critical_count;
-        $('kpiElevated').textContent = overview.kpis.elevated_count;
-        $('kpiTotal').textContent = overview.kpis.total_monitored;
-        $('kpiThreat').textContent = `${overview.kpis.top_threat_ru} / ${overview.kpis.top_threat_kk}`;
+        $('activeDatePill').setAttribute('datetime', overview.date);
+        renderShiftKpis(overview.kpis);
         setDashboardStatus('');
         STATE.overviewLoading = false;
         renderWorkshopSummary();
@@ -591,7 +672,7 @@
           await selectAsset(keep ? keep.asset_id : overview.top_assets[0].asset_id);
         } else {
           STATE.selectedAsset = null;
-          setDetailStatus('Нет устройств по выбранным фильтрам / Жабдықтар табылмады');
+          setDetailStatus('emptyCard');
         }
       } catch (error) {
         if (request !== STATE.overviewRequest) return;
@@ -599,9 +680,9 @@
         STATE.selectedAsset = null;
         renderTop10();
         $('workshopSummary').replaceChildren();
-        ['kpiCritical', 'kpiElevated', 'kpiTotal', 'kpiThreat'].forEach(id => $(id).textContent = '—');
-        setDashboardStatus(error.message);
-        setDetailStatus('Выберите дату или обновите страницу, чтобы повторить загрузку.');
+        renderShiftKpis();
+        setDashboardStatus('loadOverviewError');
+        setDetailStatus('retryOverview');
       } finally {
         if (request === STATE.overviewRequest) STATE.overviewLoading = false;
       }
@@ -609,6 +690,7 @@
 
     function renderWorkshopSummary() {
       const container = $('workshopSummary');
+      const focusedWorkshop = document.activeElement?.dataset.workshop;
       container.replaceChildren();
       const workshops = STATE.overview?.workshop_summary || [];
       const totals = workshops.reduce((total, workshop) => ({
@@ -622,26 +704,26 @@
         button.type = 'button';
         button.dataset.workshop = workshop.workshop;
         button.setAttribute('aria-pressed', String(active));
-        const tone = workshop.critical_count > 0 ? 'bg-red-500/10' : workshop.elevated_count > 0 ? 'bg-amber-500/10' : 'bg-card';
-        button.className = `shrink-0 min-w-[160px] rounded-lg border p-2.5 text-left ${tone} ${active ? 'border-emerald-500 ring-1 ring-emerald-500' : 'border-slate-700 hover:border-emerald-500'}`;
-        const label = workshop.workshop === 'ALL' ? 'Все цехи / Барлық цех' : `Цех ${workshop.workshop}`;
+        button.className = 'workshop-option';
+        const label = workshop.workshop === 'ALL' ? t('allWorkshops') : workshopLabel(workshop.workshop);
         const heading = document.createElement('div');
-        heading.className = 'text-xs font-bold text-slate-100 mb-1';
+        heading.className = 'workshop-name';
         heading.textContent = label;
         button.appendChild(heading);
         const counts = document.createElement('div');
-        counts.className = 'text-[11px] space-y-1';
-        const total = workshop.total_monitored || 1;
-        counts.innerHTML = `<div class="flex gap-3"><span class="text-red-400"><b>${workshop.critical_count}</b> крит.</span><span class="text-amber-400"><b>${workshop.elevated_count}</b> повыш.</span></div>
-          <div class="h-1.5 flex overflow-hidden rounded-full bg-slate-800"><span class="bg-red-500" style="width:${100 * workshop.critical_count / total}%"></span><span class="bg-amber-500" style="width:${100 * workshop.elevated_count / total}%"></span></div>
-          <div class="text-slate-400">Всего / Барлығы: ${workshop.total_monitored}</div>`;
+        const total = workshop.total_monitored;
+        counts.innerHTML = `<div class="category-bar" aria-hidden="true"><span class="segment-critical" style="width:${sharePct(workshop.critical_count, total)}%"></span><span class="segment-elevated" style="width:${sharePct(workshop.elevated_count, total)}%"></span></div>
+          <div class="workshop-counts"><span class="severity-critical"><b>${workshop.critical_count}</b> ${t('criticalShort')}</span><span class="severity-elevated"><b>${workshop.elevated_count}</b> ${t('elevatedShort')}</span><span class="workshop-total">${total} ${t('totalShort')}</span></div>`;
         button.appendChild(counts);
-        button.setAttribute('aria-label', `${label}: критических ${workshop.critical_count}, повышенных ${workshop.elevated_count}, всего ${workshop.total_monitored}`);
+        button.setAttribute('aria-label', t('workshopCounts', {
+          name: label, critical: workshop.critical_count, elevated: workshop.elevated_count, total,
+        }));
         button.onclick = () => {
           $('workshopSelect').value = workshop.workshop;
           loadOverview();
         };
         container.appendChild(button);
+        if (workshop.workshop === focusedWorkshop) button.focus({ preventScroll: true });
       });
     }
 
@@ -649,48 +731,39 @@
       const cont = $('top10Container');
       cont.innerHTML = '';
       if (!STATE.overview || !STATE.overview.top_assets.length) {
-        cont.innerHTML = '<div class="p-6 text-center text-sm text-slate-400">Нет данных по выбранным фильтрам</div>';
+        cont.innerHTML = `<p class="asset-empty">${t('emptySelection')}</p>`;
         return;
       }
       STATE.overview.top_assets.forEach(item => {
-        const isCrit = item.severity === 'critical';
-        const isElev = item.severity === 'elevated';
-        const barColor = isCrit ? 'bg-red-500' : (isElev ? 'bg-amber-500' : 'bg-emerald-500');
-        const txtColor = isCrit ? 'text-red-400' : (isElev ? 'text-amber-400' : 'text-emerald-400');
-        const badgeCls = isCrit
-          ? 'bg-red-500/15 text-red-300 border-red-500/30'
-          : (isElev ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30');
+        const severity = item.severity === 'critical' || item.severity === 'elevated' ? item.severity : 'normal';
 
-        const faultLabel = STATE.lang === 'ru' ? item.fault_name_ru
-          : (STATE.lang === 'kk' ? item.fault_name_kk : `${item.fault_name_ru} · ${item.fault_name_kk}`);
+        const faultLabel = STATE.lang === 'kk' ? item.fault_name_kk : item.fault_name_ru;
         const typeLabel = STATE.lang === 'kk' ? item.asset_type_kk : item.asset_type_ru;
 
         const el = document.createElement('button');
         el.type = 'button';
         el.dataset.assetId = item.asset_id;
         el.setAttribute('aria-pressed', String(item.asset_id === STATE.selectedAsset));
-        el.className = `block w-full text-left p-3.5 hover:bg-slate-800/50 cursor-pointer transition ${item.asset_id === STATE.selectedAsset ? 'row-active' : ''}`;
-        el.onclick = () => selectAsset(item.asset_id);
+        el.className = `asset-row ${item.asset_id === STATE.selectedAsset ? 'row-active' : ''}`;
+        el.onclick = async (event) => {
+          const selection = selectAsset(item.asset_id);
+          cont.querySelector('.row-active')?.focus({ preventScroll: true });
+          await selection;
+          if (STATE.selectedAsset === item.asset_id && event?.detail > 0 && window.matchMedia('(max-width: 980px)').matches) {
+            $('detailPanel').scrollIntoView({ block: 'start' });
+          }
+        };
         el.innerHTML = `
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-mono text-slate-500 w-5">#${item.rank}</span>
-              <span class="font-mono font-bold text-slate-100 text-sm">${item.asset_id}</span>
-              <span class="text-[11px] text-slate-400 truncate">${typeLabel} · ${item.workshop}</span>
-            </div>
-            <span class="text-base font-extrabold font-mono ${txtColor}">${item.risk_7d_pct.toFixed(1)}%</span>
-          </div>
-          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden my-1.5">
-            <div class="h-full ${barColor} risk-bar" style="width:${Math.min(100, item.risk_7d_pct)}%"></div>
-          </div>
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-[11px] px-2 py-0.5 rounded border ${badgeCls} font-medium">${faultLabel}</span>
-            <span class="text-[11px] text-slate-400">ТО: ${item.days_since_repair ?? '—'} дн · нагр. ${item.load_pct ?? '—'}%</span>
-          </div>
-          <div class="mt-1.5 text-[11px] text-slate-300 leading-snug space-y-0.5">
-            ${STATE.lang !== 'kk' ? `<div><span class="text-slate-500 font-semibold">RU:</span> ${item.short_ru}</div>` : ''}
-            ${STATE.lang !== 'ru' ? `<div class="text-cyan-200/90"><span class="text-cyan-500 font-semibold">KZ:</span> ${item.short_kk}</div>` : ''}
-          </div>
+          <span class="asset-rank">${item.rank}</span>
+          <span>
+            <span class="asset-heading">
+              <span class="asset-code">${escapeText(item.asset_id)}</span>
+              <span class="asset-risk severity-${severity}">${item.risk_7d_pct.toFixed(1)}%</span>
+            </span>
+            <span class="asset-meta">${escapeText(typeLabel)} · ${escapeText(workshopLabel(item.workshop))}</span>
+            <span class="category-bar" aria-hidden="true"><span class="segment-${severity}" style="width:${sharePct(item.risk_7d_pct, 100)}%"></span></span>
+            <span class="asset-fault">${escapeText(faultLabel)}</span>
+          </span>
         `;
         cont.appendChild(el);
       });
@@ -704,10 +777,10 @@
       STATE.detail = null;
       renderTop10();
       $('chatLog').innerHTML = '';
-      setDetailStatus('Загрузка устройства / Жабдық жүктелуде…');
+      setDetailStatus('loadingAsset');
       try {
         const res = await fetch(`/api/asset/${encodeURIComponent(assetId)}?date=${encodeURIComponent(date)}&window=35`);
-        if (!res.ok) throw new Error('Не удалось загрузить карточку устройства');
+        if (!res.ok) throw new Error('Asset details are unavailable');
         const detail = await res.json();
         if (request !== STATE.detailRequest) return;
         STATE.detail = detail;
@@ -718,22 +791,23 @@
         setDetailStatus('');
         renderDetail();
       } catch (error) {
-        if (request === STATE.detailRequest) setDetailStatus(error.message);
+        if (request === STATE.detailRequest) setDetailStatus('loadAssetError');
       }
     }
 
     function renderDetail() {
       const { fact, explanation: expl, history } = STATE.detail;
       $('detAssetId').textContent = fact.asset_id;
-      $('detTypeBadge').textContent = `${fact.asset_type_ru} / ${fact.asset_type_kk}`;
-      $('detWorkshopBadge').textContent = `Цех ${fact.workshop}`;
-      $('detRepairBadge').textContent = `После ремонта: ${fact.days_since_repair ?? '—'} дн.`;
+      $('detTypeBadge').textContent = STATE.lang === 'kk' ? fact.asset_type_kk : fact.asset_type_ru;
+      $('detWorkshopBadge').textContent = workshopLabel(fact.workshop);
+      $('detRepairBadge').textContent = t('repairedAgo', { days: fact.days_since_repair ?? '—' });
 
       const isCrit = fact.risk_7d >= (STATE.overview?.risk_thresholds?.critical ?? 0.65);
       const isElev = fact.risk_7d >= (STATE.overview?.risk_thresholds?.elevated ?? 0.30);
       $('detRiskPct').textContent = `${fact.risk_7d_pct.toFixed(1)}%`;
-      $('detRiskPct').className = `text-2xl font-black ${isCrit ? 'text-red-400' : (isElev ? 'text-amber-400' : 'text-emerald-400')}`;
-      $('detFaultTitle').textContent = `${expl.fault_name_ru} / ${expl.fault_name_kk}  [${fact.fault_type}]`;
+      $('detRiskPct').className = `text-2xl font-black ${isCrit ? 'text-red-400' : (isElev ? 'text-amber-400' : 'text-cyan-400')}`;
+      $('detFaultTitle').textContent = STATE.lang === 'kk' ? expl.fault_name_kk : expl.fault_name_ru;
+      $('detFaultTitle').title = fact.fault_type;
 
       $('explRuBox').style.display = STATE.lang === 'kk' ? 'none' : 'block';
       $('explKkBox').style.display = STATE.lang === 'ru' ? 'none' : 'block';
@@ -747,19 +821,27 @@
         const sgn = d.delta_abs >= 0 ? '+' : '';
         const tsgn = d.trend_7d >= 0 ? '+' : '';
         const hot = Math.abs(d.z_score) >= 2.0;
-        const name = STATE.lang === 'kk' ? d.name_kk : (STATE.lang === 'ru' ? d.name_ru : `${d.name_ru} / ${d.name_kk}`);
-        const div = document.createElement('div');
-        div.className = `rounded-lg p-2.5 border text-xs cursor-pointer transition ${hot ? 'bg-red-500/10 border-red-500/30' : 'bg-slate-900/70 border-slate-700/70'}`;
-        div.onclick = () => { if (history.sensors[d.role]) { STATE.selectedSensor = d.role; renderSensorTabsAndChart(); } };
-        div.innerHTML = `
-          <div class="text-[11px] text-slate-400 truncate">${name}</div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-2">
-            <span class="font-mono font-bold text-slate-100 text-sm">${d.actual} ${d.unit}</span>
+        const name = STATE.lang === 'kk' ? d.name_kk : d.name_ru;
+        const canInspect = Boolean(history.sensors[d.role]);
+        const tile = document.createElement(canInspect ? 'button' : 'div');
+        tile.className = `deviation-tile rounded-lg p-2.5 border text-xs ${hot ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-slate-700/70'}`;
+        if (canInspect) {
+          tile.type = 'button';
+          tile.onclick = () => {
+            STATE.selectedSensor = d.role;
+            renderSensorTabsAndChart();
+            $('sensorChart').scrollIntoView({ block: 'nearest' });
+          };
+        }
+        tile.innerHTML = `
+          <span class="block text-xs text-slate-400">${escapeText(name)}</span>
+          <span class="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+            <span class="font-mono font-bold text-slate-100 text-sm">${d.actual} ${unitLabel(d.unit)}</span>
             <span class="font-mono text-[11px] ${hot ? 'text-red-300 font-bold' : 'text-slate-300'}">${sgn}${d.delta_abs} (${sgn}${d.delta_pct}%)</span>
-          </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">Норма: ${d.expected_norm} ${d.unit} · тренд 7д: ${tsgn}${d.trend_7d} ${d.unit}</div>
+          </span>
+          <span class="block text-xs text-slate-400 mt-0.5">${t('norm')}: ${d.expected_norm} ${unitLabel(d.unit)} · ${t('change7')}: ${tsgn}${d.trend_7d} ${unitLabel(d.unit)}</span>
         `;
-        chips.appendChild(div);
+        chips.appendChild(tile);
       });
 
       renderSensorTabsAndChart();
@@ -774,14 +856,14 @@
       list.forEach((step, idx) => {
         const li = document.createElement('li');
         li.className = 'flex gap-2 items-start';
-        li.innerHTML = `<span class="text-emerald-400 font-bold">${idx + 1}.</span><span>${step}</span>`;
+        li.innerHTML = `<span class="text-cyan-400 font-bold">${idx + 1}.</span><span>${escapeText(step)}</span>`;
         ul.appendChild(li);
       });
 
       const probs = Object.entries(fact.fault_probs || {})
-        .map(([k, v]) => `<span class="font-mono text-slate-300">${k}</span>: <b>${(v * 100).toFixed(1)}%</b>`)
+        .map(([k, v]) => `<span class="text-slate-300">${escapeText(faultLabel(k))}</span>: <b>${(v * 100).toFixed(1)}%</b>`)
         .join(' · ');
-      $('faultProbBar').innerHTML = `Топ-3 вероятности неисправности: ${probs || '—'}`;
+      $('faultProbBar').innerHTML = `${t('faultProbabilities')}: ${probs || '—'}`;
     }
 
     function renderSensorTabsAndChart() {
@@ -792,17 +874,23 @@
       tabs.innerHTML = '';
       Object.entries(sensors).forEach(([role, s]) => {
         const btn = document.createElement('button');
-        const active = role === STATE.selectedSensor;
-        btn.className = `px-2 py-0.5 rounded text-[11px] border ${active ? 'bg-emerald-600 border-emerald-500 text-white font-semibold' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`;
+        btn.type = 'button';
+        btn.className = 'px-2 text-xs text-slate-300 hover:bg-card';
+        btn.setAttribute('aria-pressed', String(role === STATE.selectedSensor));
         btn.textContent = STATE.lang === 'kk' ? s.name_kk : s.name_ru;
-        btn.onclick = () => { STATE.selectedSensor = role; renderSensorTabsAndChart(); };
+        btn.onclick = () => {
+          STATE.selectedSensor = role;
+          const index = Array.from(tabs.children).indexOf(btn);
+          renderSensorTabsAndChart();
+          tabs.children[index]?.focus({ preventScroll: true });
+        };
         tabs.appendChild(btn);
       });
 
       const s = sensors[STATE.selectedSensor];
       if (!s) {
         Plotly.purge('sensorChart');
-        $('sensorChart').textContent = 'Нет данных датчиков / Датчик деректері жоқ';
+        $('sensorChart').textContent = t('noSensors');
         return;
       }
 
@@ -813,12 +901,12 @@
 
       Plotly.newPlot('sensorChart', [
         {
-          x: history.dates, y: s.expected, name: 'Норма при нагрузке',
+          x: history.dates, y: s.expected, name: t('expected'),
           type: 'scatter', mode: 'lines',
           line: { color: palette.norm, width: 2, dash: 'dash' }
         },
         {
-          x: history.dates, y: s.actual, name: `Факт (${s.unit})`,
+          x: history.dates, y: s.actual, name: t('actual'),
           type: 'scatter', mode: 'lines+markers',
           line: { color: palette.danger, width: 2.5 },
           marker: { size: 4 }
@@ -826,11 +914,11 @@
       ], {
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: palette.background,
-        font: { color: palette.text, size: 11 },
+        font: { family: 'Manrope, Segoe UI, sans-serif', color: palette.text, size: 12 },
         margin: { l: 48, r: 16, t: 10, b: 32 },
-        xaxis: { gridcolor: palette.grid },
-        yaxis: { title: s.unit, gridcolor: palette.grid },
-        legend: { orientation: 'h', y: 1.12, x: 0 },
+        xaxis: { gridcolor: palette.grid, tickformat: '%d.%m', hoverformat: '%d.%m.%Y' },
+        yaxis: { title: unitLabel(s.unit), gridcolor: palette.grid },
+        showlegend: false,
         shapes,
       }, { displayModeBar: false, responsive: true });
     }
@@ -851,17 +939,19 @@
       });
       const available = values.filter(value => value !== null);
       const change = available.length > 1 ? available[available.length - 1] - available[0] : null;
-      $('riskTrendSummary').textContent = change === null ? '' : `${change >= 0 ? '+' : ''}${change.toFixed(1)} п.п. за доступный период`;
+      $('riskTrendSummary').textContent = change === null ? '' : t('trendChange', { change: `${change >= 0 ? '+' : ''}${change.toFixed(1)}` });
       $('riskTrendNote').textContent = available.length
-        ? `Прогнозы: ${available.length}/35 дней. Пропуски — нет сохранённого прогноза, не нулевой риск.`
-        : 'За этот период сохранённых прогнозов нет / Сақталған болжамдар жоқ.';
-      $('riskTrendChart').setAttribute('aria-label', `Риск ${fact.asset_id}: ${available.length} наблюдений за 35 дней; последний доступный риск ${available.at(-1) ?? 'нет данных'}%.`);
+        ? t('trendCoverage', { count: available.length })
+        : t('trendEmpty');
+      $('riskTrendChart').setAttribute('aria-label', t('trendAria', {
+        id: fact.asset_id, count: available.length, risk: available.length ? `${available.at(-1)}%` : '—',
+      }));
       const critical = 100 * (STATE.overview?.risk_thresholds?.critical ?? 0.65);
       const elevated = 100 * (STATE.overview?.risk_thresholds?.elevated ?? 0.30);
       Plotly.newPlot('riskTrendChart', [{
         x: dates, y: values, type: 'scatter', mode: 'lines+markers', connectgaps: false,
-        name: 'Риск / Қауіп', line: { color: palette.danger, width: 2.5 }, marker: { size: 4 },
-        hovertemplate: '%{x|%d.%m.%Y}<br>Риск: %{y:.1f}%<extra></extra>',
+        name: t('risk'), line: { color: palette.danger, width: 2.5 }, marker: { size: 4 },
+        hovertemplate: `%{x|%d.%m.%Y}<br>${t('risk')}: %{y:.1f}%<extra></extra>`,
       }], {
         paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: palette.background,
         font: { color: palette.text, size: 10 }, margin: { l: 40, r: 12, t: 8, b: 28 },
@@ -880,15 +970,21 @@
       const factors = STATE.detail.fact.shap_factors || [];
       if (!factors.length) {
         Plotly.purge('shapChart');
-        $('shapChart').innerHTML = '<div class="text-xs text-slate-500 pt-8 text-center">SHAP доступен для Топ-12 устройств дня</div>';
+        $('shapChart').innerHTML = `<p class="text-xs text-slate-500 pt-8 text-center">${t('shapEmpty')}</p>`;
         return;
       }
-      const labels = factors.map(f => STATE.lang === 'kk' ? f.label_kk : f.label_ru).reverse();
+      const labels = factors.map((factor, index) => {
+        const label = localField(factor, 'label');
+        if (Object.hasOwn(COPY, factor.feature)) return t(factor.feature);
+        return label && label !== factor.feature ? label : t('feature', { number: index + 1 });
+      }).reverse();
       const vals = factors.map(f => f.shap_value).reverse();
       const colors = vals.map(value => value >= 0 ? palette.danger : palette.healthy);
 
       Plotly.newPlot('shapChart', [{
         type: 'bar', orientation: 'h', x: vals, y: labels,
+        customdata: factors.map(factor => escapeText(factor.feature)).reverse(),
+        hovertemplate: '%{y}<br>%{customdata}<br>%{x:.3f}<extra></extra>',
         marker: { color: colors }
       }], {
         paper_bgcolor: 'rgba(0,0,0,0)',
@@ -903,73 +999,76 @@
     async function sendChat(question) {
       if (!STATE.detail || STATE.overviewLoading) return;
       const selection = STATE.detailRequest;
+      const language = STATE.lang;
       const log = $('chatLog');
-      const safeQ = question.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      log.innerHTML += `<div class="bg-slate-800/80 rounded-lg p-2 text-slate-200"><b class="text-slate-400">Инженер:</b> ${safeQ}</div>`;
+      log.innerHTML += `<div lang="${language}" class="bg-slate-800/80 rounded-lg p-2 text-slate-200"><b class="text-slate-400">${t('engineer')}:</b> ${escapeText(question)}</div>`;
       log.scrollTop = log.scrollHeight;
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          asset_id: STATE.selectedAsset,
-          date: STATE.selectedDate,
-          question,
-          lang: STATE.lang === 'kk' ? 'kk' : 'ru'
-        })
-      });
-      const data = await res.json();
-      if (selection !== STATE.detailRequest) return;
-      renderAiBackendStatus(data.ai_backend);
-      const escapeChatHtml = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const formatted = escapeChatHtml(data.answer || '').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
-      const source = escapeChatHtml(data.source || 'deterministic_grounded');
-      const groundingLabel = data.grounding_verified === true ? 'numeric grounding ✓' : 'grounding not verified';
-      log.innerHTML += `
-        <div class="bg-cyan-950/50 border border-cyan-800/50 rounded-lg p-2.5 text-slate-100">
-          <div class="text-[10px] text-cyan-400 mb-1">LeafGuard AI (${source} • ${groundingLabel})</div>
-          <div>${formatted}</div>
-        </div>`;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ asset_id: STATE.selectedAsset, date: STATE.selectedDate, question, lang: language }),
+        });
+        if (!res.ok) throw new Error('Chat response is unavailable');
+        const data = await res.json();
+        if (selection !== STATE.detailRequest) return;
+        renderAiBackendStatus(data.ai_backend);
+        const formatted = escapeText(data.answer).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+        const source = aiSourceLabel(data.source || 'deterministic_grounded', language);
+        const groundingLabel = translate(data.grounding_verified === true ? 'verified' : 'notVerified', language);
+        log.innerHTML += `
+          <div lang="${language}" class="bg-cyan-950/50 border border-cyan-800/50 rounded-lg p-2.5 text-slate-100">
+            <div class="text-xs text-cyan-400 mb-1">${source} · ${groundingLabel}</div>
+            <div>${formatted}</div>
+          </div>`;
+      } catch (error) {
+        if (selection !== STATE.detailRequest) return;
+        log.innerHTML += `<p lang="${language}" class="text-red-400">${translate('chatError', language)}</p>`;
+      }
       log.scrollTop = log.scrollHeight;
     }
 
     function renderMetricsModal() {
-      const cv = STATE.meta.cv_summary || {};
+      const cv = STATE.meta?.cv_summary || {};
       const m = cv.oof_metrics || {};
       const fams = cv.family_metrics || {};
       const weights = cv.risk_weights || {};
+      const metric = (value) => Number.isFinite(value) ? value.toFixed(5) : '—';
 
       const famRows = Object.entries(fams).map(([k, v]) => `
         <tr class="border-b border-slate-800">
-          <td class="py-1.5 font-mono text-slate-200">${k}</td>
-          <td class="py-1.5 font-mono text-emerald-400 font-bold">${(v.ap || 0).toFixed(4)}</td>
-          <td class="py-1.5 font-mono text-slate-300">${(v.ap_known || 0).toFixed(4)}</td>
-          <td class="py-1.5 font-mono text-cyan-300">${(v.ap_unseen || 0).toFixed(4)}</td>
+          <th scope="row" class="py-2 text-slate-200 font-medium">${escapeText(k)}</th>
+          <td class="py-2 font-bold">${metric(v.ap)}</td>
+          <td class="py-2">${metric(v.ap_known)}</td>
+          <td class="py-2">${metric(v.ap_unseen)}</td>
         </tr>`).join('');
 
       $('metricsContent').innerHTML = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div class="bg-card p-3 rounded-xl border border-slate-700"><div class="text-slate-400">OOF Average Precision</div><div class="text-xl font-black text-emerald-400">${(m.ap || 0).toFixed(4)}</div></div>
-          <div class="bg-card p-3 rounded-xl border border-slate-700"><div class="text-slate-400">AP (20% Unseen Assets)</div><div class="text-xl font-black text-cyan-400">${(m.ap_unseen || 0).toFixed(4)}</div></div>
-          <div class="bg-card p-3 rounded-xl border border-slate-700"><div class="text-slate-400">OOF macro-F1</div><div class="text-xl font-black text-amber-400">${(m.macro_f1 || 0).toFixed(4)}</div></div>
-          <div class="bg-card p-3 rounded-xl border border-slate-700"><div class="text-slate-400">Признаков / Temporal NN</div><div class="text-xl font-black text-indigo-300">${cv.n_features || 0} / ${cv.torch_used ? 'ON' : 'OFF'}</div></div>
-        </div>
-        <div class="bg-card p-3 rounded-xl border border-slate-700">
-          <div class="font-bold text-slate-200 mb-2">Сравнение семейств моделей на OOF (7-дневный embargo + 20% unseen)</div>
-          <table class="w-full text-left">
-            <thead><tr class="text-slate-400 border-b border-slate-700"><th>Модель</th><th>AP Общая</th><th>AP Known</th><th>AP Unseen</th></tr></thead>
-            <tbody>${famRows}</tbody>
+        <dl class="metrics-kpis">
+          <div><dt>${t('riskAp')}</dt><dd>${metric(m.ap)}</dd></div>
+          <div><dt>${t('newAp')}</dt><dd>${metric(m.ap_unseen)}</dd></div>
+          <div><dt>${t('faultF1')}</dt><dd>${metric(m.macro_f1_fault_only ?? m.macro_f1)}</dd></div>
+        </dl>
+        <p class="text-sm text-slate-400">${t('validationNote')}</p>
+        <div class="metrics-table">
+          <table class="w-full text-left text-sm">
+            <caption class="text-left font-bold mb-2">${t('families')}</caption>
+            <thead><tr class="text-slate-400 border-b border-slate-700"><th scope="col">${t('model')}</th><th scope="col">${t('overallAp')}</th><th scope="col">${t('knownAp')}</th><th scope="col">${t('unseenAp')}</th></tr></thead>
+            <tbody>${famRows || `<tr><td colspan="4" class="py-2">${t('familiesEmpty')}</td></tr>`}</tbody>
           </table>
         </div>
-        <div class="text-slate-400">
-          <b>Веса ансамбля (risk_7d):</b> <code>${JSON.stringify(weights)}</code><br>
-          <b>Гарантия каузальности:</b> автотест <code>tests/test_no_leakage.py</code> проверяет побитовую независимость дня <code>t</code> от дня <code>t+1</code>.
-        </div>
+        <details class="model-notes text-slate-400">
+          <summary>${t('settingsAndWeights')}</summary>
+          <p>${t('featureCount', { count: cv.n_features ?? '—' })} · ${t('temporalNN', { state: t(cv.torch_used ? 'enabled' : 'disabled') })}</p>
+          <p>${t('leakageTest', { test: '<code>tests/test_no_leakage.py</code>' })}</p>
+          <code>${escapeText(JSON.stringify(weights))}</code>
+        </details>
       `;
     }
 
-    init().catch(error => {
-      setDashboardStatus(error.message);
-      setDetailStatus('Данные пока недоступны / Деректер әзірге қолжетімсіз');
+    init().catch(() => {
+      setDashboardStatus('loadDashboardError');
+      setDetailStatus('unavailable');
     });
   </script>
 </body>

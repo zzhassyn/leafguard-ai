@@ -160,9 +160,9 @@ ASSET_TYPE_LABELS: dict[str, tuple[str, str]] = {
 
 SENSOR_LABELS: dict[str, dict[str, str]] = {
     "bearing_temp_mean": {"ru": "Температура подшипника", "kk": "Мойынтірек температурасы", "unit": "°C"},
-    "bearing_temp_max": {"ru": "Макс. температура подшипника", "kk": "Мойынтіректің макс. температурасы", "unit": "°C"},
+    "bearing_temp_max": {"ru": "Макс. температура подшипника", "kk": "Мойынтіректің ең жоғары температурасы", "unit": "°C"},
     "winding_temp_mean": {"ru": "Температура обмотки", "kk": "Орама температурасы", "unit": "°C"},
-    "winding_temp_max": {"ru": "Макс. температура обмотки", "kk": "Ораманың макс. температурасы", "unit": "°C"},
+    "winding_temp_max": {"ru": "Макс. температура обмотки", "kk": "Ораманың ең жоғары температурасы", "unit": "°C"},
     "coupling_temp": {"ru": "Температура муфты", "kk": "Муфта температурасы", "unit": "°C"},
     "vib_mean": {"ru": "Общая вибрация", "kk": "Жалпы діріл", "unit": "мм/с"},
     "vib_max": {"ru": "Пиковая вибрация", "kk": "Шыңдық діріл", "unit": "мм/с"},
@@ -229,11 +229,11 @@ def humanize_feature_name(feat_name: str, lang: str = "ru") -> str:
         "delta_7d": "изменение за 7 дней",
     }
     suffix_map_kk = {
-        "slope_7d": "7 күндік тренд",
-        "slope_14d": "14 күндік тренд",
+        "slope_7d": "7 күндегі өзгеру бағыты",
+        "slope_14d": "14 күндегі өзгеру бағыты",
         "cusum": "жинақталған ауытқу (CUSUM)",
         "ewm3_minus_14": "3 күн мен 14 күн айырмасы",
-        "eb_dev": "агрегат нормасынан ауытқу",
+        "eb_dev": "жабдықтың қалыпты мәнінен ауытқу",
         "std_7d": "7 күндік тұрақсыздық",
         "mean_7d": "7 күндік орташа ауытқу",
         "delta_7d": "7 күндегі өзгеріс",
@@ -254,15 +254,15 @@ def humanize_feature_name(feat_name: str, lang: str = "ru") -> str:
         "days_since_repair": "Дни с последнего ремонта",
     }
     special_kk = {
-        "phys__bearing_wear_idx": "Мойынтірек тозу индексі (темп. + діріл)",
-        "phys__lubrication_loss_idx": "Мойынтірек темп. мен діріл айырмасы (майлау жоғалуы)",
+        "phys__bearing_wear_idx": "Мойынтіректің тозу көрсеткіші (температура мен діріл)",
+        "phys__lubrication_loss_idx": "Мойынтірек температурасы мен діріл айырмасы (майлау нашарлауы)",
         "phys__misalignment_idx": "Осьтен ауытқу индексі (2X діріл + қызу)",
         "phys__v1x_dominance_z": "1X діріл басымдығы (теңгерімсіздік)",
         "phys__winding_overheat_normal_load": "Қалыпты жүктемеде ораманың қызуы",
         "phys__overload_joint_idx": "Жүктеме, ток және температураның бірге өсуі",
         "phys__cavitation_instability": "Қысым мен шығын тұрақсыздығы (кавитация)",
         "phys__cavitation_joint": "Кавитация индексі (қысым/шығын + ЖЖ діріл)",
-        "global__z_max": "Датчиктің нормадан максималды ауытқуы",
+        "global__z_max": "Датчиктің қалыпты мәннен ең үлкен ауытқуы",
         "global__z_l2": "Датчиктер ауытқуының жиынтық деңгейі",
         "days_since_repair": "Соңғы жөндеуден өткен күндер",
     }
@@ -302,7 +302,7 @@ def humanize_feature_name(feat_name: str, lang: str = "ru") -> str:
             if feat_name.endswith(suf):
                 return f"{base_label}: {slabel}"
         if feat_name.startswith("z__") or feat_name.startswith("res__"):
-            return f"{base_label} ({'отклонение от нормы' if lang == 'ru' else 'нормадан ауытқу'})"
+            return f"{base_label} ({'отклонение от нормы' if lang == 'ru' else 'қалыпты мәннен ауытқу'})"
         return base_label
     return feat_name
 
@@ -409,13 +409,14 @@ def render_deterministic_bilingual_explanation(fact: dict[str, Any]) -> dict[str
         sign = "+" if d["delta_abs"] >= 0 else ""
         t_sign = "+" if d["trend_7d"] >= 0 else ""
         unit = f" {d['unit']}" if d["unit"] else ""
+        unit_kk = " м³/сағ" if unit == " м³/ч" else unit
         ru_bullets.append(
             f"{d['name_ru']}: {d['actual']}{unit} (норма {d['expected_norm']}{unit}, "
             f"{sign}{d['delta_abs']}{unit} / {sign}{d['delta_pct']}%, за 7д {t_sign}{d['trend_7d']}{unit})"
         )
         kk_bullets.append(
-            f"{d['name_kk']}: {d['actual']}{unit} (норма {d['expected_norm']}{unit}, "
-            f"{sign}{d['delta_abs']}{unit} / {sign}{d['delta_pct']}%, 7 күнде {t_sign}{d['trend_7d']}{unit})"
+            f"{d['name_kk']}: {d['actual']}{unit_kk} (қалыпты мән {d['expected_norm']}{unit_kk}, "
+            f"{sign}{d['delta_abs']}{unit_kk} / {sign}{d['delta_pct']}%, 7 күнде {t_sign}{d['trend_7d']}{unit_kk})"
         )
 
     ctx_ru = []
@@ -451,20 +452,20 @@ def render_deterministic_bilingual_explanation(fact: dict[str, Any]) -> dict[str
         )
         summary_kk = (
             f"«{fmeta['name_kk']}» ықтималдығы жоғары (қауіп {risk_pct}%){ctx_str_kk}. "
-            f"Ағымдағы жүктеме нормасынан негізгі ауытқулар: {'; '.join(kk_bullets[:2])}."
+            f"Ағымдағы жүктемеге сай қалыпты мәннен негізгі ауытқулар: {'; '.join(kk_bullets[:2])}."
         )
         if devs:
             d0 = devs[0]
             s0 = "+" if d0["delta_abs"] >= 0 else ""
             u0 = f" {d0['unit']}" if d0["unit"] else ""
             short_ru = f"{d0['name_ru']} {s0}{d0['delta_abs']}{u0} к норме ({s0}{d0['delta_pct']}%)"
-            short_kk = f"{d0['name_kk']} нормадан {s0}{d0['delta_abs']}{u0} ({s0}{d0['delta_pct']}%)"
+            short_kk = f"{d0['name_kk']} қалыпты мәннен {s0}{d0['delta_abs']}{u0.replace('м³/ч', 'м³/сағ')} ({s0}{d0['delta_pct']}%)"
             if len(devs) > 1 and abs(devs[1]["z_score"]) >= 1.5:
                 d1 = devs[1]
                 s1 = "+" if d1["delta_abs"] >= 0 else ""
                 u1 = f" {d1['unit']}" if d1["unit"] else ""
                 short_ru += f"; {d1['name_ru']} {s1}{d1['delta_abs']}{u1}"
-                short_kk += f"; {d1['name_kk']} {s1}{d1['delta_abs']}{u1}"
+                short_kk += f"; {d1['name_kk']} {s1}{d1['delta_abs']}{u1.replace('м³/ч', 'м³/сағ')}"
         else:
             short_ru = fmeta["desc_ru"]
             short_kk = fmeta["desc_kk"]

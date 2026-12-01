@@ -31,7 +31,7 @@ from lightgbm import LGBMClassifier, LGBMRegressor
 from pytabkit import RealMLP_TD_Regressor, TabM_D_Regressor
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, f1_score
+from sklearn.metrics import average_precision_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from tabicl import TabICLClassifier
@@ -44,7 +44,7 @@ if str(ROOT) not in sys.path:
 from src.causal import past_history_mask, repair_cycle_ids
 from src.features import CausalFeatureEngine
 from src.models_gbdt import build_smooth_proximity_target, select_snapshot_columns
-from src.models_sota import _LocalTabICLHead, _context_rows, _prepare_clean_view
+from src.models_sota import _context_rows, _prepare_clean_view
 from src.schema import merge_assets, resolve_schema
 from src.utils import ensure_dir, load_config, seed_everything
 from src.v7_physics import augmented_tri, v7_features

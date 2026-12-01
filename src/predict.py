@@ -16,7 +16,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.explain import build_fact_json, compute_shap_top_factors, render_deterministic_bilingual_explanation
+from src.explain import compute_shap_top_factors
 from src.fault_specialist import refine_fault_families
 from src.models_gbdt import apply_fault_mask
 from src.postprocess import compute_causal_obs_days

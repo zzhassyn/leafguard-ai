@@ -122,3 +122,10 @@ def test_dashboard_api_endpoints_when_artifacts_ready() -> None:
     rep = printable_work_order(asset_id=first_asset, date=sel_date)
     assert rep.status_code == 200
     assert "НАРЯД НА ПРЕДИКТИВНЫЙ ОСМОТР" in rep.body.decode("utf-8")
+    assert "Болжам күні" not in rep.body.decode("utf-8")
+
+    kk_report = printable_work_order(asset_id=first_asset, date=sel_date, lang="kk").body.decode("utf-8")
+    assert '<html lang="kk">' in kk_report
+    assert "Болжам күні" in kk_report
+    assert "Бригаданың тексеру тізімі" in kk_report
+    assert "Дата прогноза" not in kk_report
