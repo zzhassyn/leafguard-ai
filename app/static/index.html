@@ -5,29 +5,74 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LeafGuard Predictive Maintenance — Мониторинг оборудования</title>
   <link rel="icon" href="/static/leafguard.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
   <script>
     try {
       document.documentElement.classList.toggle('dark', localStorage.getItem('leafguard-theme') !== 'light');
     } catch {}
   </script>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slatebg: 'rgb(var(--canvas) / <alpha-value>)',
+            panel: 'rgb(var(--panel) / <alpha-value>)',
+            card: 'rgb(var(--card) / <alpha-value>)',
+            slate: Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map(shade => [shade, `rgb(var(--slate-${shade}) / <alpha-value>)`])),
+            red: { 300: 'rgb(var(--red-text) / <alpha-value>)', 400: 'rgb(var(--red-text) / <alpha-value>)' },
+            amber: { 300: 'rgb(var(--amber-text) / <alpha-value>)', 400: 'rgb(var(--amber-text) / <alpha-value>)' },
+            cyan: {
+              200: 'rgb(var(--cyan-text) / <alpha-value>)', 300: 'rgb(var(--cyan-text) / <alpha-value>)',
+              400: 'rgb(var(--cyan-text) / <alpha-value>)', 900: 'rgb(var(--cyan-900) / <alpha-value>)',
+              950: 'rgb(var(--cyan-950) / <alpha-value>)',
+            },
+          }
+        }
+      }
+    };
+  </script>
   <link rel="stylesheet" href="/static/dashboard.css" />
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: 238 243 249; --panel: 255 255 255; --card: 243 247 251;
+      --slate-100: 17 31 43; --slate-200: 36 54 70; --slate-300: 51 70 88;
+      --slate-400: 71 89 107; --slate-500: 85 102 119; --slate-600: 95 113 131;
+      --slate-700: 183 201 216; --slate-800: 211 224 235; --slate-900: 228 237 245;
+      --red-text: 164 49 41; --amber-text: 131 78 16;
+      --cyan-text: 18 106 122;
+      --cyan-900: 212 234 243; --cyan-950: 228 242 247;
+    }
+    .dark {
+      color-scheme: dark;
+      --canvas: 10 20 30; --panel: 17 31 43; --card: 21 38 50;
+      --slate-100: 229 237 240; --slate-200: 216 229 235; --slate-300: 192 210 222;
+      --slate-400: 145 166 177; --slate-500: 137 162 178; --slate-600: 129 151 168;
+      --slate-700: 64 87 103; --slate-800: 35 54 67; --slate-900: 14 26 39;
+      --red-text: 237 141 123; --amber-text: 231 188 117;
+      --cyan-text: 88 211 204;
+      --cyan-900: 24 57 75; --cyan-950: 18 41 57;
+    }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    select option { background: rgb(var(--panel)); color: rgb(var(--slate-100)); }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-thumb { background: rgb(var(--slate-700)); border-radius: 6px; }
+  </style>
 </head>
-<body>
+<body class="bg-slatebg text-slate-100 min-h-screen">
   <header class="masthead">
     <div class="page-width masthead-inner">
       <div class="wordmark">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 4c-8 0-14 4-14 10a5 5 0 0 0 5 5c6 0 10-6 9-15Z"/>
-            <path d="M4 20c3-5.5 7-8.5 12-11.5"/>
+            <path d="M20 4c-8 0-14 4-14 10a5 5 0 0 0 5 5c6 0 10-6 9-15Z"/><path d="M4 21c3-6 7-9 12-12"/>
           </svg>
         </span>
-        <span>LeafGuard</span>
-        <span class="brand-tag">PDM / V8</span>
+        <span>LeafGuard<span class="brand-ai"> AI</span></span>
       </div>
       <span id="llmBadge" role="status" aria-live="polite" class="backend-status">Проверка локальной модели…</span>
       <div class="masthead-actions">
@@ -35,7 +80,15 @@
           <button type="button" data-lang="ru" class="lang-btn" aria-pressed="true" data-i18n-aria="russian">RU</button>
           <button type="button" data-lang="kk" class="lang-btn" aria-pressed="false" data-i18n-aria="kazakh">KZ</button>
         </div>
-        <button id="themeToggle" type="button" class="masthead-button theme-toggle" aria-label="Светлая тема" title="Светлая тема"><svg class="theme-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/></svg><svg class="theme-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/></svg></button>
+        <button id="themeToggle" type="button" class="masthead-button theme-toggle" aria-label="Светлая тема" title="Светлая тема">
+          <svg class="theme-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>
+          </svg>
+          <svg class="theme-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
@@ -47,95 +100,64 @@
         <p id="subtitleText" data-i18n="subtitle">Прогноз отказов на 7 дней</p>
       </div>
       <div class="page-actions">
-        <button id="openMetricsBtn" type="button" class="control">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>
-          <span data-i18n="metrics">Метрики модели</span>
-        </button>
-        <button id="exportShiftBtn" type="button" class="control">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-          <span data-i18n="exportShift">Сводка CSV</span>
-        </button>
-        <button id="openUploadBtn" type="button" class="control">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-          <span data-i18n="csvForecast">Прогноз по CSV</span>
-        </button>
+        <button id="openMetricsBtn" type="button" class="control" data-i18n="metrics">Метрики модели</button>
+        <button id="exportShiftBtn" type="button" class="control" data-i18n="exportShift">Сводка CSV</button>
+        <button id="openUploadBtn" type="button" class="control control-primary" data-i18n="csvForecast">Прогноз по CSV</button>
       </div>
     </div>
+
+    <!-- Adapted from https://blocks.tremor.so/blocks/filterbar -->
+    <section class="filterbar surface" aria-label="Фильтры сводки" data-i18n-aria="filters">
+      <div class="filter-field">
+        <label id="dateLabel" for="dateSelect" data-i18n="forecastDate">Дата прогноза</label>
+        <div class="date-control">
+          <button id="prevDayBtn" type="button" aria-label="Предыдущий день" title="Предыдущий день" data-i18n-aria="previousDay" data-i18n-title="previousDay" class="date-arrow date-arrow-prev"></button>
+          <select id="dateSelect"></select>
+          <button id="nextDayBtn" type="button" aria-label="Следующий день" title="Следующий день" data-i18n-aria="nextDay" data-i18n-title="nextDay" class="date-arrow"></button>
+        </div>
+      </div>
+      <div class="filter-field">
+        <label id="workshopLabel" for="workshopSelect" data-i18n="workshop">Цех</label>
+        <select id="workshopSelect">
+          <option value="ALL">Все цехи</option>
+        </select>
+      </div>
+      <div class="filter-field">
+        <label id="typeLabel" for="typeSelect" data-i18n="type">Тип оборудования</label>
+        <select id="typeSelect">
+          <option value="ALL">Все типы оборудования</option>
+        </select>
+      </div>
+    </section>
 
     <div id="dashboardStatus" role="status" aria-live="polite" class="hidden dashboard-notice"></div>
 
-    <!-- ASYMMETRIC TOP LEDGER: FILTER + SHIFT TELEMETRY | WORKSHOP MATRIX -->
-    <div class="top-ledger">
-      <div class="surface filter-and-kpis">
-        <section class="filterbar" aria-label="Фильтры сводки" data-i18n-aria="filters">
-          <div class="filter-field">
-            <label id="dateLabel" for="dateSelect" data-i18n="forecastDate">Дата прогноза</label>
-            <div class="date-control">
-              <button id="prevDayBtn" type="button" aria-label="Предыдущий день" title="Предыдущий день" data-i18n-aria="previousDay" data-i18n-title="previousDay" class="date-arrow">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-              </button>
-              <select id="dateSelect"></select>
-              <button id="nextDayBtn" type="button" aria-label="Следующий день" title="Следующий день" data-i18n-aria="nextDay" data-i18n-title="nextDay" class="date-arrow">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="filter-field">
-            <label id="workshopLabel" for="workshopSelect" data-i18n="workshop">Цех</label>
-            <select id="workshopSelect">
-              <option value="ALL">Все цехи</option>
-            </select>
-          </div>
-          <div class="filter-field">
-            <label id="typeLabel" for="typeSelect" data-i18n="type">Тип оборудования</label>
-            <select id="typeSelect">
-              <option value="ALL">Все типы оборудования</option>
-            </select>
-          </div>
-          <div class="filter-reset-wrap">
-            <button id="resetFiltersBtn" type="button" class="control control-sm" data-i18n="resetFilters" data-i18n-title="resetFiltersTitle" title="Сбросить цех, тип и строку поиска" disabled>Сбросить</button>
-          </div>
-        </section>
-
-        <section class="shift-summary" aria-label="Сводка смены" data-i18n-aria="shiftSummary">
-          <div class="shift-count">
-            <span class="shift-label" data-i18n="monitored">Под контролем</span>
-            <strong id="kpiTotal">—</strong>
-          </div>
-          <div class="shift-count">
-            <span class="shift-label" data-i18n="critical">Критический риск</span>
-            <strong id="kpiCritical" class="severity-critical">—</strong>
-            <span class="shift-threshold" data-i18n="criticalThreshold">65% и выше</span>
-          </div>
-          <div class="shift-count">
-            <span class="shift-label" data-i18n="elevated">Повышенный риск</span>
-            <strong id="kpiElevated" class="severity-elevated">—</strong>
-            <span class="shift-threshold" data-i18n="elevatedThreshold">30% ≤ риск &lt; 65%</span>
-          </div>
-          <div class="shift-threat">
-            <span class="shift-label" data-i18n="topThreat">Главная угроза смены</span>
-            <strong id="kpiThreat">—</strong>
-            <div class="category-bar" aria-hidden="true">
-              <span id="shiftCriticalBar" class="segment-critical"></span><span id="shiftElevatedBar" class="segment-elevated"></span>
-            </div>
-          </div>
-        </section>
+    <!-- CategoryBar layout adapted from https://blocks.tremor.so/blocks/kpi-cards -->
+    <section class="shift-summary surface" aria-label="Сводка смены" data-i18n-aria="shiftSummary">
+      <div class="shift-counts">
+        <div class="shift-count"><span class="shift-label" data-i18n="monitored">Под контролем</span><strong id="kpiTotal">—</strong></div>
+        <div class="shift-count"><span class="shift-label" data-i18n="critical">Критический риск</span><strong id="kpiCritical" class="severity-critical">—</strong><span class="shift-threshold" data-i18n="criticalThreshold">65% и выше</span></div>
+        <div class="shift-count"><span class="shift-label" data-i18n="elevated">Повышенный риск</span><strong id="kpiElevated" class="severity-elevated">—</strong><span class="shift-threshold" data-i18n="elevatedThreshold">30% ≤ риск &lt; 65%</span></div>
       </div>
-
-      <section class="surface workshops-panel" aria-labelledby="workshopSummaryTitle">
-        <div class="section-heading">
-          <h2 id="workshopSummaryTitle" data-i18n="riskByWorkshop">Риск по цехам</h2>
-          <div class="workshop-legend" aria-hidden="true">
-            <span><i class="legend-critical"></i><b data-i18n="criticalShort">крит.</b></span>
-            <span><i class="legend-elevated"></i><b data-i18n="elevatedShort">пов.</b></span>
-          </div>
+      <div class="shift-threat">
+        <span class="shift-label" data-i18n="topThreat">Главная угроза смены</span>
+        <strong id="kpiThreat">—</strong>
+        <div class="category-bar" aria-hidden="true">
+          <span id="shiftCriticalBar" class="segment-critical"></span><span id="shiftElevatedBar" class="segment-elevated"></span>
         </div>
-        <div id="workshopSummary" class="workshop-grid" aria-label="Фильтр по цехам" data-i18n-aria="workshopsFilter"></div>
-      </section>
-    </div>
+      </div>
+    </section>
 
-    <!-- MAIN ASYMMETRIC COCKPIT: 356px PRIORITY QUEUE | 1fr ENGINEERING DOSSIER -->
+    <section class="workshops" aria-labelledby="workshopSummaryTitle">
+      <div class="section-heading">
+        <h2 id="workshopSummaryTitle" data-i18n="riskByWorkshop">Риск по цехам</h2>
+        <div class="workshop-legend" aria-hidden="true"><span><i class="legend-critical"></i><b data-i18n="critical">Критический риск</b></span><span><i class="legend-elevated"></i><b data-i18n="elevated">Повышенный риск</b></span></div>
+      </div>
+      <div id="workshopSummary" class="workshop-grid" aria-label="Фильтр по цехам" data-i18n-aria="workshopsFilter"></div>
+    </section>
+
     <section class="workspace">
+      <!-- Adapted from https://blocks.tremor.so/blocks/bar-lists -->
       <div class="surface ranking" aria-labelledby="rankingTitle">
         <div class="ranking-header">
           <div>
@@ -144,156 +166,106 @@
           </div>
           <time id="activeDatePill" class="date-label"></time>
         </div>
-        <div class="ranking-tools">
-          <div class="search-box">
-            <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-            <input id="assetSearchInput" type="search" autocomplete="off" placeholder="Фильтр по ID, типу, отказу ( / )" aria-label="Быстрый фильтр оборудования в списке" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchAria" />
-          </div>
-          <div class="severity-pills" role="group">
-            <button type="button" class="sev-pill" data-sev="ALL" aria-pressed="true" data-i18n="filterAll">Все</button>
-            <button type="button" class="sev-pill" data-sev="critical" aria-pressed="false" data-i18n="criticalShort">крит.</button>
-            <button type="button" class="sev-pill" data-sev="elevated" aria-pressed="false" data-i18n="elevatedShort">пов.</button>
-          </div>
-        </div>
         <div id="top10Container"></div>
-        <div class="shortcut-bar" aria-hidden="true">
-          <span><kbd>←</kbd><kbd>→</kbd> <span data-i18n="shortcutHintDate">дата</span></span>
-          <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="shortcutHintAsset">агрегат</span></span>
-          <span><kbd>/</kbd> <span data-i18n="shortcutHintSearch">фильтр</span></span>
-        </div>
       </div>
 
       <div class="detail-column">
-        <div id="detailStatus" role="status" class="hidden surface status-panel"></div>
-        <article id="detailPanel" class="hidden surface" aria-labelledby="detAssetId">
-          <!-- Dossier Header -->
-          <div class="dossier-header">
+        <div id="detailStatus" role="status" class="hidden surface p-6 text-sm text-slate-400"></div>
+        <article id="detailPanel" class="hidden surface space-y-4" aria-labelledby="detAssetId">
+          <!-- Header -->
+          <div class="detail-top flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div class="dossier-id-row">
+              <div class="flex items-center gap-2 flex-wrap">
                 <h2 id="detAssetId">—</h2>
-                <span class="asset-step-group">
-                  <button id="prevAssetBtn" type="button" class="asset-step-btn" aria-label="Предыдущий агрегат" title="Предыдущий агрегат" data-i18n-aria="prevAsset" data-i18n-title="prevAsset">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
-                  </button>
-                  <button id="nextAssetBtn" type="button" class="asset-step-btn" aria-label="Следующий агрегат" title="Следующий агрегат" data-i18n-aria="nextAsset" data-i18n-title="nextAsset">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
-                </span>
-                <span id="detTypeBadge" class="spec-tag"></span>
-                <span id="detWorkshopBadge" class="spec-tag"></span>
-                <span id="detRepairBadge" class="spec-tag"></span>
+                <span id="detTypeBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700"></span>
+                <span id="detWorkshopBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700"></span>
+                <span id="detRepairBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-cyan-400/15 text-cyan-300 border border-cyan-400/30"></span>
               </div>
-              <div id="detFaultTitle"></div>
+              <div id="detFaultTitle" class="mt-1.5 text-sm font-semibold text-slate-300"></div>
             </div>
-            <div class="dossier-cta-zone">
-              <div class="dossier-risk-readout">
-                <span class="eyebrow-label" data-i18n="risk7">Риск на 7 дней</span>
-                <div id="detRiskPct" class="severity-critical">—</div>
+            <div class="flex items-center gap-2">
+              <div class="text-right">
+                <div class="text-[10px] uppercase text-slate-400" data-i18n="risk7">Риск на 7 дней</div>
+                <div id="detRiskPct" class="text-2xl font-black text-red-400">—</div>
               </div>
-              <button id="copySummaryBtn" type="button" class="control control-sm">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span data-i18n="copySummary">Копировать</span>
-              </button>
-              <button id="printOrderBtn" type="button" class="control control-primary">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                <span data-i18n="order">Наряд ТОиР</span>
+              <button id="printOrderBtn" type="button" class="control control-primary" data-i18n="order">
+                Наряд ТОиР
               </button>
             </div>
           </div>
 
-          <!-- Asymmetric Telemetry Split: Sensor Chart + Risk Trajectory | Compact Deviation Table -->
-          <div class="telemetry-split">
-            <section class="telemetry-chart-pane" aria-labelledby="sensorTitle">
-              <div class="pane-head">
-                <h3 id="sensorTitle" data-i18n="sensorTitle">Показания датчика и ожидаемая норма</h3>
-                <div id="sensorTabs"></div>
-              </div>
-              <div id="sensorChart" style="width:100%;height:215px;" role="img" aria-label="Показания датчика и ожидаемая норма за 35 дней" data-i18n-aria="sensorAria"></div>
-              <div class="chart-legend-inline">
-                <span><i class="chart-key chart-key-actual"></i><span data-i18n="actual">Показание</span></span>
-                <span><i class="chart-key chart-key-expected"></i><span data-i18n="expected">Норма при нагрузке и погоде</span></span>
-                <span><i class="chart-key chart-key-repair"></i><span data-i18n="repairDate">Дата ремонта</span></span>
-              </div>
-
-              <div class="risk-strip">
-                <div class="pane-head" style="margin-bottom:4px;">
-                  <h3 data-i18n="riskTrend">Риск отказа за 35 дней, %</h3>
-                  <span id="riskTrendSummary" class="mono" style="font-size:11px;color:var(--ink-secondary);"></span>
-                </div>
-                <div id="riskTrendChart" style="width:100%;height:135px;" role="img" aria-label="Риск отказа за последние 35 дней" data-i18n-aria="riskTrendAria"></div>
-                <p id="riskTrendNote" class="risk-strip-note"></p>
-              </div>
-            </section>
-
-            <section class="telemetry-table-pane" aria-label="Отклонения датчиков">
-              <div>
-                <div class="dev-table-header">
-                  <span data-i18n="colSensor">Датчик</span>
-                  <span data-i18n="colActual">Факт</span>
-                  <span data-i18n="colNorm">Норма</span>
-                  <span data-i18n="colDelta">Откл. / 7д</span>
-                </div>
-                <div id="devChips"></div>
-              </div>
-              <div id="faultProbBar" style="padding-top:12px;"></div>
-            </section>
-          </div>
-
-          <!-- Asymmetric Diagnostics & Protocol Split: Grounded Brief + SHAP | Interactive Checklist -->
-          <div class="diagnostics-split">
-            <div class="diagnostics-left">
-              <section aria-labelledby="explanationTitle">
-                <div class="pane-head">
-                  <h3 id="explanationTitle" data-i18n="explanation">Инженерное пояснение</h3>
-                  <span class="eyebrow-label" data-i18n="factCheck">Числа сверяются с данными</span>
-                </div>
-                <div id="explRuBox" class="grounded-brief">
-                  <span id="explRuText">—</span>
-                </div>
-                <div id="explKkBox" class="grounded-brief" lang="kk">
-                  <span id="explKkText">—</span>
-                </div>
-              </section>
-
-              <section aria-labelledby="shapTitle">
-                <h3 id="shapTitle" style="font-size:13px;font-weight:700;margin-bottom:4px;" data-i18n="shap">Факторы риска (SHAP)</h3>
-                <div id="shapChart" style="width:100%;height:185px;" role="img" aria-label="Вклад признаков в прогноз риска" data-i18n-aria="shapAria"></div>
-              </section>
+          <!-- INTERACTIVE SENSOR CHART: ACTUAL vs COUNTERFACTUAL NORM -->
+          <section class="detail-section" aria-labelledby="sensorTitle">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 id="sensorTitle" data-i18n="sensorTitle">Показания датчика и ожидаемая норма</h3>
+              <div id="sensorTabs" class="flex flex-wrap gap-1"></div>
             </div>
-
-            <section class="diagnostics-right" aria-labelledby="checklistTitle">
-              <div>
-                <div class="pane-head">
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <h3 id="checklistTitle" data-i18n="checklist">Чек-лист для бригады</h3>
-                    <span id="checklistProgress" class="spec-tag"></span>
-                  </div>
-                  <span id="urgencyBadge" class="spec-tag"></span>
-                </div>
-                <ul id="checklistUl"></ul>
+            <div id="sensorChart" class="w-full h-[230px]" role="img" aria-label="Показания датчика и ожидаемая норма за 35 дней" data-i18n-aria="sensorAria"></div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center gap-4 flex-wrap">
+              <span><i class="chart-key chart-key-actual"></i><span data-i18n="actual">Показание</span></span>
+              <span><i class="chart-key chart-key-expected"></i><span data-i18n="expected">Норма при нагрузке и погоде</span></span>
+              <span><i class="chart-key chart-key-repair"></i><span data-i18n="repairDate">Дата ремонта</span></span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700/60">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h3 class="text-xs font-bold text-slate-200" data-i18n="riskTrend">Риск отказа за 35 дней, %</h3>
+                <span id="riskTrendSummary" class="text-[11px] text-slate-400"></span>
               </div>
+              <div id="riskTrendChart" class="w-full h-[150px]" role="img" aria-label="Риск отказа за последние 35 дней" data-i18n-aria="riskTrendAria"></div>
+              <p id="riskTrendNote" class="text-[11px] text-slate-400"></p>
+            </div>
+          </section>
+
+          <!-- GROUNDED EXPLANATION IN THE SELECTED LANGUAGE -->
+          <section class="detail-section space-y-2.5" aria-labelledby="explanationTitle">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h3 id="explanationTitle" data-i18n="explanation">Инженерное пояснение</h3>
+              <span class="text-xs text-slate-400" data-i18n="factCheck">Числа сверяются с данными</span>
+            </div>
+            <div id="explRuBox" class="text-sm text-slate-100 leading-relaxed">
+              <span id="explRuText">—</span>
+            </div>
+            <div id="explKkBox" class="text-sm text-slate-200 leading-relaxed" lang="kk">
+              <span id="explKkText">—</span>
+            </div>
+            <!-- Key Sensor Deviation Chips -->
+            <div id="devChips" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+          </section>
+
+          <!-- SHAP FACTORS + MAINTENANCE CHECKLIST -->
+          <div class="detail-section grid grid-cols-1 2xl:grid-cols-2 gap-4">
+            <section class="min-w-0" aria-labelledby="shapTitle">
+              <h3 id="shapTitle" data-i18n="shap">Факторы риска (SHAP)</h3>
+              <div id="shapChart" class="w-full h-[200px]" role="img" aria-label="Вклад признаков в прогноз риска" data-i18n-aria="shapAria"></div>
+            </section>
+            <section class="min-w-0 flex flex-col justify-between" aria-labelledby="checklistTitle">
+              <div>
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-1.5">
+                  <h3 id="checklistTitle" data-i18n="checklist">Чек-лист для бригады</h3>
+                  <span id="urgencyBadge" class="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"></span>
+                </div>
+                <ul id="checklistUl" class="space-y-1.5 text-xs text-slate-200 mt-2"></ul>
+              </div>
+              <div id="faultProbBar" class="mt-3 pt-2 border-t border-slate-700/60 text-[11px] text-slate-400"></div>
             </section>
           </div>
 
-          <!-- Grounded Local AI Copilot Console -->
-          <section class="copilot-section" aria-labelledby="chatTitle">
-            <div class="pane-head" style="margin-bottom:0;">
+          <!-- LOCAL AI ENGINEER COPILOT CHAT -->
+          <section class="detail-section space-y-2" aria-labelledby="chatTitle">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 id="chatTitle" data-i18n="chat">Чат с помощником</h3>
-              <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="quick-q" data-i18n="checkQuick" data-q="checkQuestion">Что проверить?</button>
-                <button type="button" class="quick-q" data-i18n="deviationsQuick" data-q="deviationsQuestion">Отклонения</button>
-                <button type="button" class="quick-q" data-i18n="whyQuick" data-q="whyQuestion">Причина и срочность</button>
-                <button id="clearChatBtn" type="button" class="quick-q hidden" data-i18n="clearChat">Очистить</button>
+              <div class="flex gap-1 flex-wrap">
+                <button type="button" class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-i18n="checkQuick" data-q="checkQuestion">Что проверить?</button>
+                <button type="button" class="quick-q text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300" data-i18n="deviationsQuick" data-q="deviationsQuestion">Отклонения</button>
               </div>
             </div>
-            <div id="chatLog" role="log" aria-label="Сообщения помощника" data-i18n-aria="chatLog"></div>
-            <div id="chatTyping" class="hidden chat-typing" aria-live="polite">
-              <span class="typing-indicator" aria-hidden="true"></span>
-              <span data-i18n="aiThinking">Сверка показаний и генерация ответа…</span>
-            </div>
-            <form id="chatForm" class="copilot-form">
-              <input id="chatInput" type="text" aria-label="Вопрос по агрегату" placeholder="Вопрос по агрегату" data-i18n-aria="question" data-i18n-placeholder="question" />
-              <button type="submit" class="control control-primary" data-i18n="send">Отправить</button>
+            <div id="chatLog" role="log" aria-label="Сообщения помощника" data-i18n-aria="chatLog" class="max-h-40 overflow-y-auto text-sm"></div>
+            <form id="chatForm" class="flex gap-2">
+              <input id="chatInput" type="text" aria-label="Вопрос по агрегату" placeholder="Вопрос по агрегату" data-i18n-aria="question" data-i18n-placeholder="question"
+                     class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:border-cyan-400" />
+              <button type="submit" class="control control-primary" data-i18n="send">
+                Отправить
+              </button>
             </form>
           </section>
         </article>
@@ -301,51 +273,42 @@
     </section>
   </main>
 
-  <div id="copyToast" role="status" aria-live="polite" class="hidden copy-toast"></div>
-
   <!-- LIVE CSV PREDICTION MODAL -->
   <dialog id="uploadModal" class="dashboard-dialog hidden" aria-labelledby="uploadTitle">
-    <div style="padding:18px 20px;display:grid;gap:12px;">
-      <div class="pane-head" style="margin-bottom:0;">
-        <h2 id="uploadTitle" style="font-size:16px;font-weight:800;" data-i18n="csvForecast">Прогноз по CSV</h2>
-        <button id="closeUploadBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+    <div class="p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="uploadTitle" class="text-lg font-extrabold" data-i18n="csvForecast">Прогноз по CSV</h2>
+        <button id="closeUploadBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">×</button>
       </div>
-      <p style="font-size:12.5px;color:var(--ink-secondary);" data-i18n="csvInstructions">
+      <p class="text-xs text-slate-400" data-i18n="csvInstructions">
         Выберите CSV с показаниями в формате test.csv. Прогноз рассчитывается на этом компьютере.
       </p>
       <input id="csvFileInput" type="file" accept=".csv" hidden />
-      <div id="csvDropZone" class="csv-dropzone">
-        <p style="font-size:12px;color:var(--ink-muted);margin-bottom:10px;" data-i18n="dropCsvHint">Перетащите CSV-файл сюда или выберите на устройстве</p>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;">
-          <button id="chooseCsvBtn" type="button" class="control control-sm" aria-describedby="csvFileName" data-i18n="chooseFile">Выбрать файл</button>
-          <span id="csvFileName" role="status" class="mono" style="font-size:12px;color:var(--ink-primary);">Файл не выбран</span>
-        </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="chooseCsvBtn" type="button" class="control" aria-describedby="csvFileName" data-i18n="chooseFile">Выбрать файл</button>
+        <span id="csvFileName" role="status" class="min-w-0 break-all text-sm text-slate-300">Файл не выбран</span>
       </div>
-      <button id="runCsvBtn" type="button" class="control control-primary" style="width:100%;">Рассчитать прогноз</button>
-      <p id="csvError" role="alert" style="font-size:12.5px;color:var(--sig-critical);"></p>
-      <div id="csvResultBox" class="hidden" style="display:grid;gap:8px;padding:12px;border:1px solid var(--hairline);border-radius:6px;background:var(--bg-subtle);font-size:12px;"></div>
+      <button id="runCsvBtn" type="button" class="control control-primary w-full">
+        Рассчитать прогноз
+      </button>
+      <p id="csvError" role="alert" class="text-sm text-red-400"></p>
+      <div id="csvResultBox" class="hidden space-y-2 text-xs bg-card p-3 rounded-xl border border-slate-700"></div>
     </div>
   </dialog>
 
   <!-- ML METRICS & TRANSPARENCY MODAL -->
   <dialog id="metricsModal" class="dashboard-dialog hidden" aria-labelledby="metricsTitle">
-    <div style="padding:18px 20px;display:grid;gap:14px;">
-      <div class="pane-head" style="margin-bottom:0;">
-        <h2 id="metricsTitle" style="font-size:16px;font-weight:800;" data-i18n="validating">Проверка модели</h2>
-        <button id="closeMetricsBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+    <div class="p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="metricsTitle" class="text-lg font-extrabold" data-i18n="validating">Проверка модели</h2>
+        <button id="closeMetricsBtn" type="button" autofocus aria-label="Закрыть" data-i18n-aria="close" class="control dialog-close">×</button>
       </div>
-      <div id="metricsContent" style="display:grid;gap:12px;font-size:12.5px;"></div>
+      <div id="metricsContent" class="space-y-3 text-xs"></div>
     </div>
   </dialog>
 
   <script src="/static/i18n.js"></script>
   <script>
-    const CHECK_ICON = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>';
-
     const STATE = {
       meta: null,
       overview: null,
@@ -354,9 +317,6 @@
       selectedDate: null,
       selectedAsset: null,
       selectedSensor: null,
-      searchQuery: '',
-      severityFilter: 'ALL',
-      checkedSteps: new Set(),
       overviewRequest: 0,
       detailRequest: 0,
       overviewLoading: false,
@@ -365,7 +325,6 @@
       aiBackend: null,
       csvError: '',
       csvResult: null,
-      toastTimer: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -376,35 +335,6 @@
     const workshopLabel = (name) => `${t('workshop')} ${String(name).replace(/^Workshop_(\d+)$/i, '$1')}`;
     const unitLabel = (unit) => STATE.lang === 'kk' && unit === 'м³/ч' ? 'м³/сағ' : unit;
     const faultLabel = (code) => localField(STATE.meta?.fault_meta?.[code], 'name') ?? t('unknownFault');
-
-    function visibleTopAssets() {
-      const all = STATE.overview?.top_assets || [];
-      const q = STATE.searchQuery.trim().toLowerCase();
-      return all.filter(item => {
-        if (STATE.severityFilter !== 'ALL' && item.severity !== STATE.severityFilter) return false;
-        if (!q) return true;
-        const hay = [
-          item.asset_id, item.workshop, item.fault_name_ru, item.fault_name_kk,
-          item.asset_type_ru, item.asset_type_kk,
-        ].join(' ').toLowerCase();
-        return hay.includes(q);
-      });
-    }
-
-    function syncResetButton() {
-      const dirty = $('workshopSelect').value !== 'ALL'
-        || $('typeSelect').value !== 'ALL'
-        || STATE.searchQuery.trim() !== ''
-        || STATE.severityFilter !== 'ALL';
-      $('resetFiltersBtn').disabled = !dirty;
-    }
-
-    function updateAssetStepButtons() {
-      const assets = visibleTopAssets();
-      const idx = assets.findIndex(a => a.asset_id === STATE.selectedAsset);
-      $('prevAssetBtn').disabled = idx <= 0;
-      $('nextAssetBtn').disabled = idx < 0 || idx >= assets.length - 1;
-    }
 
     function renderFilterChoices() {
       const meta = STATE.meta;
@@ -424,7 +354,6 @@
         });
         select.value = items.some(([key]) => key === selected) ? selected : 'ALL';
       }
-      syncResetButton();
     }
 
     function setLanguage(language, persist = true) {
@@ -465,8 +394,8 @@
 
     function chartTheme() {
       return document.documentElement.classList.contains('dark')
-        ? { text: '#cbd5e1', grid: '#232931', background: '#121519', danger: '#e05a4b', norm: '#249e90', healthy: '#7c9ec9', elevated: '#d6993e' }
-        : { text: '#334155', grid: '#dfe3e8', background: '#ffffff', danger: '#c23b2b', norm: '#0f6e66', healthy: '#47648c', elevated: '#a66914' };
+        ? { text: '#cbd5e1', grid: '#233643', background: '#111f2b', danger: '#ed8d7b', norm: '#58d3cc', healthy: '#86aee2', elevated: '#e7bc75' }
+        : { text: '#334155', grid: '#d3e0eb', background: '#ffffff', danger: '#b4483c', norm: '#126a7a', healthy: '#405e8e', elevated: '#885515' };
     }
 
     function renderThemeLabel() {
@@ -521,7 +450,7 @@
     }
 
     function navigateAsset(offset) {
-      const assets = visibleTopAssets();
+      const assets = STATE.overview?.top_assets || [];
       if (STATE.overviewLoading || !assets.length) return;
       const current = assets.findIndex(asset => asset.asset_id === STATE.selectedAsset);
       const next = current < 0 ? 0 : Math.max(0, Math.min(assets.length - 1, current + offset));
@@ -557,16 +486,6 @@
         : t('aiWaitingTitle'));
     }
 
-    function showToast(message) {
-      const toast = $('copyToast');
-      toast.textContent = message;
-      toast.classList.remove('hidden');
-      if (STATE.toastTimer && typeof clearTimeout === 'function') clearTimeout(STATE.toastTimer);
-      if (typeof setTimeout === 'function') {
-        STATE.toastTimer = setTimeout(() => toast.classList.add('hidden'), 2000);
-      }
-    }
-
     async function init() {
       bindEvents();
       setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
@@ -589,14 +508,14 @@
       const dateSel = $('dateSelect');
       STATE.meta.dates.forEach(d => {
         const opt = document.createElement('option');
-        opt.value = d;
-        opt.textContent = d;
+        opt.value = d; opt.textContent = d;
         dateSel.appendChild(opt);
       });
       STATE.selectedDate = STATE.meta.default_date;
       dateSel.value = STATE.selectedDate;
 
       renderFilterChoices();
+
       await loadOverview();
     }
 
@@ -606,89 +525,32 @@
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
         if (event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
         if (!$('uploadModal').classList.contains('hidden') || !$('metricsModal').classList.contains('hidden')) return;
-        if (event.key === '/' && STATE.meta) {
-          event.preventDefault();
-          $('assetSearchInput').focus();
-          return;
-        }
-        const actions = {
-          ArrowLeft: () => navigateDate(-1),
-          ArrowRight: () => navigateDate(1),
-          ArrowUp: () => navigateAsset(-1),
-          ArrowDown: () => navigateAsset(1),
-        };
+        const actions = { ArrowLeft: () => navigateDate(-1), ArrowRight: () => navigateDate(1), ArrowUp: () => navigateAsset(-1), ArrowDown: () => navigateAsset(1) };
         if (actions[event.key] && STATE.meta) {
           event.preventDefault();
           actions[event.key]();
         }
       });
-
       $('dateSelect').addEventListener('change', async (e) => {
         STATE.selectedDate = e.target.value;
         await loadOverview();
       });
       $('prevDayBtn').addEventListener('click', () => navigateDate(-1));
       $('nextDayBtn').addEventListener('click', () => navigateDate(1));
-      $('prevAssetBtn').addEventListener('click', () => navigateAsset(-1));
-      $('nextAssetBtn').addEventListener('click', () => navigateAsset(1));
-
-      $('workshopSelect').addEventListener('change', () => { syncResetButton(); loadOverview(); });
-      $('typeSelect').addEventListener('change', () => { syncResetButton(); loadOverview(); });
-
-      $('assetSearchInput').addEventListener('input', (e) => {
-        STATE.searchQuery = e.target.value || '';
-        syncResetButton();
-        renderTop10();
-        updateAssetStepButtons();
-      });
-
-      document.querySelectorAll('.sev-pill').forEach(pill => {
-        pill.addEventListener('click', () => {
-          STATE.severityFilter = pill.dataset.sev;
-          document.querySelectorAll('.sev-pill').forEach(p => p.setAttribute('aria-pressed', String(p.dataset.sev === STATE.severityFilter)));
-          syncResetButton();
-          renderTop10();
-          updateAssetStepButtons();
-        });
-      });
-
-      $('resetFiltersBtn').addEventListener('click', () => {
-        const needReload = $('workshopSelect').value !== 'ALL' || $('typeSelect').value !== 'ALL';
-        $('workshopSelect').value = 'ALL';
-        $('typeSelect').value = 'ALL';
-        STATE.searchQuery = '';
-        $('assetSearchInput').value = '';
-        STATE.severityFilter = 'ALL';
-        document.querySelectorAll('.sev-pill').forEach(p => p.setAttribute('aria-pressed', String(p.dataset.sev === 'ALL')));
-        syncResetButton();
-        if (needReload) loadOverview();
-        else { renderTop10(); updateAssetStepButtons(); }
-      });
+      $('workshopSelect').addEventListener('change', loadOverview);
+      $('typeSelect').addEventListener('change', loadOverview);
 
       document.querySelectorAll('.lang-btn').forEach(btn => {
         btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
       });
 
-      $('copySummaryBtn').addEventListener('click', async () => {
-        if (!STATE.detail) return;
-        const { fact, explanation: expl } = STATE.detail;
-        const fault = STATE.lang === 'kk' ? expl.fault_name_kk : expl.fault_name_ru;
-        const summary = STATE.lang === 'kk' ? expl.summary_kk : expl.summary_ru;
-        const text = `${fact.asset_id} (${fact.date}) · ${t('risk7')}: ${fact.risk_7d_pct.toFixed(1)}% · ${fault}\n${summary}`;
-        try {
-          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-          }
-        } catch {}
-        showToast(t('copiedToast'));
-      });
-
       $('printOrderBtn').addEventListener('click', () => {
-        if (STATE.selectedAsset && STATE.selectedDate && typeof window !== 'undefined') {
+        if (STATE.selectedAsset && STATE.selectedDate) {
           window.open(`/api/report/${encodeURIComponent(STATE.selectedAsset)}?date=${encodeURIComponent(STATE.selectedDate)}&lang=${STATE.lang}`, '_blank');
         }
       });
 
+      // Chat
       $('chatForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const q = $('chatInput').value.trim();
@@ -697,15 +559,12 @@
         await sendChat(q);
       });
       document.querySelectorAll('.quick-q').forEach(b => {
-        if (b.dataset.q) b.addEventListener('click', () => sendChat(t(b.dataset.q)));
-      });
-      $('clearChatBtn').addEventListener('click', () => {
-        $('chatLog').innerHTML = '';
-        $('clearChatBtn').classList.add('hidden');
+        b.addEventListener('click', () => sendChat(t(b.dataset.q)));
       });
 
+      // Modals & Shift CSV Export
       $('exportShiftBtn').addEventListener('click', () => {
-        if (STATE.selectedDate && typeof window !== 'undefined') {
+        if (STATE.selectedDate) {
           window.location.href = `/api/export_shift_csv?date=${encodeURIComponent(STATE.selectedDate)}&top_k=20&lang=${STATE.lang}`;
         }
       });
@@ -717,22 +576,8 @@
         STATE.csvError = '';
         renderCsvState();
       });
-
-      const dropZone = $('csvDropZone');
-      dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
-      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
-      dropZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('drag-over');
-        if (e.dataTransfer?.files?.length) {
-          $('csvFileInput').files = e.dataTransfer.files;
-          STATE.csvError = '';
-          renderCsvState();
-        }
-      });
-
       $('runCsvBtn').addEventListener('click', async () => {
-        const file = $('csvFileInput').files?.[0];
+        const file = $('csvFileInput').files[0];
         if (!file) {
           STATE.csvError = 'csvMissing';
           renderCsvState();
@@ -743,7 +588,7 @@
         fd.append('file', file);
         $('runCsvBtn').disabled = true;
         STATE.csvError = '';
-        if (STATE.csvResult && typeof URL !== 'undefined') URL.revokeObjectURL(STATE.csvResult.url);
+        if (STATE.csvResult) URL.revokeObjectURL(STATE.csvResult.url);
         STATE.csvResult = null;
         renderCsvState();
         try {
@@ -776,8 +621,8 @@
         id: row.row_id, risk: (row.risk_7d * 100).toFixed(1), fault: faultLabel(row.fault_type),
       }))).join('<br>');
       box.innerHTML = `
-        <div class="mono" style="font-weight:700;">${t('csvSummary', { rows: data.n_rows, risk: (data.max_risk * 100).toFixed(1) })}</div>
-        <div class="mono" style="max-height:150px;overflow-y:auto;padding:8px;border:1px solid var(--hairline);border-radius:4px;background:var(--bg-surface);font-size:11.5px;">${rows}</div>
+        <div class="text-cyan-400 font-bold">${t('csvSummary', { rows: data.n_rows, risk: (data.max_risk * 100).toFixed(1) })}</div>
+        <div class="max-h-40 overflow-y-auto text-xs bg-slate-900 p-2 rounded">${rows}</div>
         <a href="${url}" download="predictions.csv" class="control control-primary">${t('csvDownload')}</a>
       `;
     }
@@ -799,7 +644,6 @@
       STATE.overviewLoading = true;
       STATE.detail = null;
       updateDateButtons();
-      syncResetButton();
       setDashboardStatus('loading');
       setDetailStatus('loadingDate');
       const ws = $('workshopSelect').value;
@@ -828,7 +672,6 @@
           await selectAsset(keep ? keep.asset_id : overview.top_assets[0].asset_id);
         } else {
           STATE.selectedAsset = null;
-          updateAssetStepButtons();
           setDetailStatus('emptyCard');
         }
       } catch (error) {
@@ -836,7 +679,6 @@
         STATE.overview = null;
         STATE.selectedAsset = null;
         renderTop10();
-        updateAssetStepButtons();
         $('workshopSummary').replaceChildren();
         renderShiftKpis();
         setDashboardStatus('loadOverviewError');
@@ -864,22 +706,20 @@
         button.setAttribute('aria-pressed', String(active));
         button.className = 'workshop-option';
         const label = workshop.workshop === 'ALL' ? t('allWorkshops') : workshopLabel(workshop.workshop);
-        const total = workshop.total_monitored;
-        const topRow = document.createElement('div');
-        topRow.className = 'workshop-row-top';
-        topRow.innerHTML = `<span class="workshop-name">${escapeText(label)}</span><span class="workshop-total mono" style="font-size:11px;">${total}</span>`;
-        button.appendChild(topRow);
-
+        const heading = document.createElement('div');
+        heading.className = 'workshop-name';
+        heading.textContent = label;
+        button.appendChild(heading);
         const counts = document.createElement('div');
+        const total = workshop.total_monitored;
         counts.innerHTML = `<div class="category-bar" aria-hidden="true"><span class="segment-critical" style="width:${sharePct(workshop.critical_count, total)}%"></span><span class="segment-elevated" style="width:${sharePct(workshop.elevated_count, total)}%"></span></div>
-          <div class="workshop-counts"><span class="severity-critical"><b>${workshop.critical_count}</b> ${t('criticalShort')}</span><span class="severity-elevated"><b>${workshop.elevated_count}</b> ${t('elevatedShort')}</span></div>`;
+          <div class="workshop-counts"><span class="severity-critical"><b>${workshop.critical_count}</b> ${t('criticalShort')}</span><span class="severity-elevated"><b>${workshop.elevated_count}</b> ${t('elevatedShort')}</span><span class="workshop-total">${total} ${t('totalShort')}</span></div>`;
         button.appendChild(counts);
         button.setAttribute('aria-label', t('workshopCounts', {
           name: label, critical: workshop.critical_count, elevated: workshop.elevated_count, total,
         }));
         button.onclick = () => {
           $('workshopSelect').value = workshop.workshop;
-          syncResetButton();
           loadOverview();
         };
         container.appendChild(button);
@@ -890,15 +730,15 @@
     function renderTop10() {
       const cont = $('top10Container');
       cont.innerHTML = '';
-      const assets = visibleTopAssets();
-      if (!STATE.overview || !assets.length) {
+      if (!STATE.overview || !STATE.overview.top_assets.length) {
         cont.innerHTML = `<p class="asset-empty">${t('emptySelection')}</p>`;
         return;
       }
-      assets.forEach(item => {
+      STATE.overview.top_assets.forEach(item => {
         const severity = item.severity === 'critical' || item.severity === 'elevated' ? item.severity : 'normal';
-        const itemFault = STATE.lang === 'kk' ? item.fault_name_kk : item.fault_name_ru;
-        const typeName = STATE.lang === 'kk' ? item.asset_type_kk : item.asset_type_ru;
+
+        const faultLabel = STATE.lang === 'kk' ? item.fault_name_kk : item.fault_name_ru;
+        const typeLabel = STATE.lang === 'kk' ? item.asset_type_kk : item.asset_type_ru;
 
         const el = document.createElement('button');
         el.type = 'button';
@@ -909,20 +749,20 @@
           const selection = selectAsset(item.asset_id);
           cont.querySelector('.row-active')?.focus({ preventScroll: true });
           await selection;
-          if (STATE.selectedAsset === item.asset_id && event?.detail > 0 && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 920px)').matches) {
+          if (STATE.selectedAsset === item.asset_id && event?.detail > 0 && window.matchMedia('(max-width: 980px)').matches) {
             $('detailPanel').scrollIntoView({ block: 'start' });
           }
         };
         el.innerHTML = `
-          <span class="asset-rank">${String(item.rank).padStart(2, '0')}</span>
-          <span class="asset-main">
-            <span class="asset-code">${escapeText(item.asset_id)}</span>
-            <span class="asset-fault">${escapeText(itemFault)}</span>
-            <span class="asset-meta">${escapeText(typeName)} · ${escapeText(workshopLabel(item.workshop))}</span>
-          </span>
-          <span class="asset-right">
-            <span class="asset-risk severity-${severity}">${item.risk_7d_pct.toFixed(1)}%</span>
-            <span class="asset-mini-bar" aria-hidden="true"><span class="segment-${severity}" style="width:${sharePct(item.risk_7d_pct, 100)}%"></span></span>
+          <span class="asset-rank">${item.rank}</span>
+          <span>
+            <span class="asset-heading">
+              <span class="asset-code">${escapeText(item.asset_id)}</span>
+              <span class="asset-risk severity-${severity}">${item.risk_7d_pct.toFixed(1)}%</span>
+            </span>
+            <span class="asset-meta">${escapeText(typeLabel)} · ${escapeText(workshopLabel(item.workshop))}</span>
+            <span class="category-bar" aria-hidden="true"><span class="segment-${severity}" style="width:${sharePct(item.risk_7d_pct, 100)}%"></span></span>
+            <span class="asset-fault">${escapeText(faultLabel)}</span>
           </span>
         `;
         cont.appendChild(el);
@@ -936,10 +776,7 @@
       STATE.selectedAsset = assetId;
       STATE.detail = null;
       renderTop10();
-      updateAssetStepButtons();
       $('chatLog').innerHTML = '';
-      $('chatTyping').classList.add('hidden');
-      $('clearChatBtn').classList.add('hidden');
       setDetailStatus('loadingAsset');
       try {
         const res = await fetch(`/api/asset/${encodeURIComponent(assetId)}?date=${encodeURIComponent(date)}&window=35`);
@@ -952,76 +789,14 @@
         const availSensors = Object.keys(detail.history.sensors || {});
         STATE.selectedSensor = (topDevs.find(deviation => availSensors.includes(deviation.role)) || {}).role || availSensors[0];
         setDetailStatus('');
-        $('detailPanel').classList.remove('panel-fade');
-        void $('detailPanel').offsetWidth;
-        $('detailPanel').classList.add('panel-fade');
         renderDetail();
       } catch (error) {
         if (request === STATE.detailRequest) setDetailStatus('loadAssetError');
       }
     }
 
-    function renderChecklist(fact, expl) {
-      $('urgencyBadge').textContent = STATE.lang === 'kk' ? expl.urgency_kk : expl.urgency_ru;
-      const ul = $('checklistUl');
-      ul.innerHTML = '';
-      const list = (STATE.lang === 'kk' ? expl.checklist_kk : expl.checklist_ru) || [];
-      let doneCount = 0;
-      list.forEach((step, idx) => {
-        const key = `${fact.asset_id}:${fact.date}:${idx}`;
-        const done = STATE.checkedSteps.has(key);
-        if (done) doneCount++;
-        const li = document.createElement('li');
-        li.className = `checklist-item ${done ? 'is-done' : ''}`;
-        li.onclick = () => {
-          if (STATE.checkedSteps.has(key)) STATE.checkedSteps.delete(key);
-          else STATE.checkedSteps.add(key);
-          renderChecklist(fact, expl);
-        };
-        li.innerHTML = `<span class="checklist-box">${CHECK_ICON}</span><span class="checklist-text">${escapeText(step)}</span>`;
-        ul.appendChild(li);
-      });
-      $('checklistProgress').textContent = list.length ? t('checklistDone', { done: doneCount, total: list.length }) : '0/0';
-    }
-
-    function renderDeviationTable() {
-      const { fact, history } = STATE.detail;
-      const chips = $('devChips');
-      chips.innerHTML = '';
-      (fact.top_deviations || []).slice(0, 5).forEach(d => {
-        const sgn = d.delta_abs >= 0 ? '+' : '';
-        const tsgn = d.trend_7d >= 0 ? '+' : '';
-        const hot = Math.abs(d.z_score) >= 2.0;
-        const name = STATE.lang === 'kk' ? d.name_kk : d.name_ru;
-        const canInspect = Boolean(history.sensors[d.role]);
-        const isSelected = d.role === STATE.selectedSensor;
-        const tile = document.createElement(canInspect ? 'button' : 'div');
-        tile.className = `deviation-tile ${isSelected ? 'tile-active' : ''}`;
-        if (canInspect) {
-          tile.type = 'button';
-          tile.onclick = () => {
-            STATE.selectedSensor = d.role;
-            renderDeviationTable();
-            renderSensorTabsAndChart();
-          };
-        }
-        const unit = unitLabel(d.unit);
-        tile.innerHTML = `
-          <span style="min-width:0;">
-            <span class="dev-sensor-name">${escapeText(name)}</span>
-            <span class="dev-sensor-trend">7d: ${tsgn}${d.trend_7d} ${escapeText(unit)}</span>
-          </span>
-          <span class="dev-num">${d.actual} ${escapeText(unit)}</span>
-          <span class="dev-num dev-num-muted">${d.expected_norm}</span>
-          <span class="dev-num ${hot ? 'severity-critical' : 'dev-num-muted'}">${sgn}${d.delta_pct}%</span>
-        `;
-        chips.appendChild(tile);
-      });
-    }
-
     function renderDetail() {
-      const { fact, explanation: expl } = STATE.detail;
-      updateAssetStepButtons();
+      const { fact, explanation: expl, history } = STATE.detail;
       $('detAssetId').textContent = fact.asset_id;
       $('detTypeBadge').textContent = STATE.lang === 'kk' ? fact.asset_type_kk : fact.asset_type_ru;
       $('detWorkshopBadge').textContent = workshopLabel(fact.workshop);
@@ -1030,7 +805,7 @@
       const isCrit = fact.risk_7d >= (STATE.overview?.risk_thresholds?.critical ?? 0.65);
       const isElev = fact.risk_7d >= (STATE.overview?.risk_thresholds?.elevated ?? 0.30);
       $('detRiskPct').textContent = `${fact.risk_7d_pct.toFixed(1)}%`;
-      $('detRiskPct').className = isCrit ? 'severity-critical' : (isElev ? 'severity-elevated' : 'severity-normal');
+      $('detRiskPct').className = `text-2xl font-black ${isCrit ? 'text-red-400' : (isElev ? 'text-amber-400' : 'text-cyan-400')}`;
       $('detFaultTitle').textContent = STATE.lang === 'kk' ? expl.fault_name_kk : expl.fault_name_ru;
       $('detFaultTitle').title = fact.fault_type;
 
@@ -1039,26 +814,56 @@
       $('explRuText').textContent = expl.summary_ru;
       $('explKkText').textContent = expl.summary_kk;
 
-      renderDeviationTable();
+      // Deviation chips
+      const chips = $('devChips');
+      chips.innerHTML = '';
+      (fact.top_deviations || []).slice(0, 4).forEach(d => {
+        const sgn = d.delta_abs >= 0 ? '+' : '';
+        const tsgn = d.trend_7d >= 0 ? '+' : '';
+        const hot = Math.abs(d.z_score) >= 2.0;
+        const name = STATE.lang === 'kk' ? d.name_kk : d.name_ru;
+        const canInspect = Boolean(history.sensors[d.role]);
+        const tile = document.createElement(canInspect ? 'button' : 'div');
+        tile.className = `deviation-tile rounded-lg p-2.5 border text-xs ${hot ? 'bg-red-500/10 border-red-500/30' : 'bg-card border-slate-700/70'}`;
+        if (canInspect) {
+          tile.type = 'button';
+          tile.onclick = () => {
+            STATE.selectedSensor = d.role;
+            renderSensorTabsAndChart();
+            $('sensorChart').scrollIntoView({ block: 'nearest' });
+          };
+        }
+        tile.innerHTML = `
+          <span class="block text-xs text-slate-400">${escapeText(name)}</span>
+          <span class="mt-0.5 flex flex-wrap items-baseline justify-between gap-2">
+            <span class="font-mono font-bold text-slate-100 text-sm">${d.actual} ${unitLabel(d.unit)}</span>
+            <span class="font-mono text-[11px] ${hot ? 'text-red-300 font-bold' : 'text-slate-300'}">${sgn}${d.delta_abs} (${sgn}${d.delta_pct}%)</span>
+          </span>
+          <span class="block text-xs text-slate-400 mt-0.5">${t('norm')}: ${d.expected_norm} ${unitLabel(d.unit)} · ${t('change7')}: ${tsgn}${d.trend_7d} ${unitLabel(d.unit)}</span>
+        `;
+        chips.appendChild(tile);
+      });
+
       renderSensorTabsAndChart();
       renderRiskTrend();
       renderShapChart();
-      renderChecklist(fact, expl);
 
-      const probEntries = Object.entries(fact.fault_probs || {});
-      if (probEntries.length) {
-        const rows = probEntries.map(([k, v]) => {
-          const pct = Math.max(0, Math.min(100, v * 100));
-          return `<div class="prob-mini-row">
-            <span class="prob-mini-name">${escapeText(faultLabel(k))}</span>
-            <span class="prob-mini-track" aria-hidden="true"><span class="prob-mini-fill" style="width:${pct.toFixed(1)}%"></span></span>
-            <span class="prob-mini-val">${pct.toFixed(1)}%</span>
-          </div>`;
-        }).join('');
-        $('faultProbBar').innerHTML = `<div class="eyebrow-label">${escapeText(t('faultProbabilities'))}</div><div class="prob-mini-list">${rows}</div>`;
-      } else {
-        $('faultProbBar').innerHTML = `<span class="eyebrow-label">${escapeText(t('faultProbabilities'))}: —</span>`;
-      }
+      // Checklist
+      $('urgencyBadge').textContent = STATE.lang === 'kk' ? expl.urgency_kk : expl.urgency_ru;
+      const ul = $('checklistUl');
+      ul.innerHTML = '';
+      const list = STATE.lang === 'kk' ? expl.checklist_kk : expl.checklist_ru;
+      list.forEach((step, idx) => {
+        const li = document.createElement('li');
+        li.className = 'flex gap-2 items-start';
+        li.innerHTML = `<span class="text-cyan-400 font-bold">${idx + 1}.</span><span>${escapeText(step)}</span>`;
+        ul.appendChild(li);
+      });
+
+      const probs = Object.entries(fact.fault_probs || {})
+        .map(([k, v]) => `<span class="text-slate-300">${escapeText(faultLabel(k))}</span>: <b>${(v * 100).toFixed(1)}%</b>`)
+        .join(' · ');
+      $('faultProbBar').innerHTML = `${t('faultProbabilities')}: ${probs || '—'}`;
     }
 
     function renderSensorTabsAndChart() {
@@ -1070,12 +875,12 @@
       Object.entries(sensors).forEach(([role, s]) => {
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.className = 'px-2 text-xs text-slate-300 hover:bg-card';
         btn.setAttribute('aria-pressed', String(role === STATE.selectedSensor));
         btn.textContent = STATE.lang === 'kk' ? s.name_kk : s.name_ru;
         btn.onclick = () => {
           STATE.selectedSensor = role;
           const index = Array.from(tabs.children).indexOf(btn);
-          renderDeviationTable();
           renderSensorTabsAndChart();
           tabs.children[index]?.focus({ preventScroll: true });
         };
@@ -1091,26 +896,26 @@
 
       const shapes = (history.repair_dates || []).map(rd => ({
         type: 'line', x0: rd, x1: rd, y0: 0, y1: 1, yref: 'paper',
-        line: { color: palette.healthy, width: 1.2, dash: 'dot' }
+        line: { color: palette.healthy, width: 1.5, dash: 'dot' }
       }));
 
       Plotly.newPlot('sensorChart', [
         {
           x: history.dates, y: s.expected, name: t('expected'),
           type: 'scatter', mode: 'lines',
-          line: { color: palette.norm, width: 1.6, dash: 'dash' }
+          line: { color: palette.norm, width: 2, dash: 'dash' }
         },
         {
           x: history.dates, y: s.actual, name: t('actual'),
           type: 'scatter', mode: 'lines+markers',
-          line: { color: palette.danger, width: 2 },
-          marker: { size: 3.5 }
+          line: { color: palette.danger, width: 2.5 },
+          marker: { size: 4 }
         }
       ], {
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: palette.background,
-        font: { family: 'JetBrains Mono, monospace', color: palette.text, size: 10.5 },
-        margin: { l: 46, r: 12, t: 8, b: 28 },
+        font: { family: 'Manrope, Segoe UI, sans-serif', color: palette.text, size: 12 },
+        margin: { l: 48, r: 16, t: 10, b: 32 },
         xaxis: { gridcolor: palette.grid, tickformat: '%d.%m', hoverformat: '%d.%m.%Y' },
         yaxis: { title: unitLabel(s.unit), gridcolor: palette.grid },
         showlegend: false,
@@ -1145,11 +950,11 @@
       const elevated = 100 * (STATE.overview?.risk_thresholds?.elevated ?? 0.30);
       Plotly.newPlot('riskTrendChart', [{
         x: dates, y: values, type: 'scatter', mode: 'lines+markers', connectgaps: false,
-        name: t('risk'), line: { color: palette.danger, width: 2 }, marker: { size: 3.5 },
+        name: t('risk'), line: { color: palette.danger, width: 2.5 }, marker: { size: 4 },
         hovertemplate: `%{x|%d.%m.%Y}<br>${t('risk')}: %{y:.1f}%<extra></extra>`,
       }], {
         paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: palette.background,
-        font: { family: 'JetBrains Mono, monospace', color: palette.text, size: 10 }, margin: { l: 38, r: 10, t: 6, b: 24 },
+        font: { color: palette.text, size: 10 }, margin: { l: 40, r: 12, t: 8, b: 28 },
         showlegend: false,
         xaxis: { type: 'date', range: [dates[0], dates[34]], nticks: 4, tickformat: '%d.%m', showgrid: false, fixedrange: true },
         yaxis: { range: [0, 100], tickvals: [0, 50, 100], ticksuffix: '%', gridcolor: palette.grid, zeroline: false, fixedrange: true },
@@ -1165,7 +970,7 @@
       const factors = STATE.detail.fact.shap_factors || [];
       if (!factors.length) {
         Plotly.purge('shapChart');
-        $('shapChart').innerHTML = `<p style="font-size:12px;color:var(--ink-muted);padding-top:24px;text-align:center;">${t('shapEmpty')}</p>`;
+        $('shapChart').innerHTML = `<p class="text-xs text-slate-500 pt-8 text-center">${t('shapEmpty')}</p>`;
         return;
       }
       const labels = factors.map((factor, index) => {
@@ -1184,9 +989,9 @@
       }], {
         paper_bgcolor: 'rgba(0,0,0,0)',
         plot_bgcolor: 'rgba(0,0,0,0)',
-        font: { family: 'Manrope, sans-serif', color: palette.text, size: 10.5 },
-        margin: { l: 165, r: 10, t: 4, b: 22 },
-        xaxis: { gridcolor: palette.grid, zerolinecolor: palette.text, tickfont: { family: 'JetBrains Mono, monospace', size: 10 } },
+        font: { color: palette.text, size: 10 },
+        margin: { l: 170, r: 12, t: 6, b: 24 },
+        xaxis: { gridcolor: palette.grid, zerolinecolor: palette.text },
         yaxis: { automargin: true },
       }, { displayModeBar: false, responsive: true });
     }
@@ -1196,9 +1001,7 @@
       const selection = STATE.detailRequest;
       const language = STATE.lang;
       const log = $('chatLog');
-      log.innerHTML += `<div lang="${language}"><b>${t('engineer')}:</b> ${escapeText(question)}</div>`;
-      $('clearChatBtn').classList.remove('hidden');
-      $('chatTyping').classList.remove('hidden');
+      log.innerHTML += `<div lang="${language}" class="bg-slate-800/80 rounded-lg p-2 text-slate-200"><b class="text-slate-400">${t('engineer')}:</b> ${escapeText(question)}</div>`;
       log.scrollTop = log.scrollHeight;
       try {
         const res = await fetch('/api/chat', {
@@ -1209,20 +1012,18 @@
         if (!res.ok) throw new Error('Chat response is unavailable');
         const data = await res.json();
         if (selection !== STATE.detailRequest) return;
-        $('chatTyping').classList.add('hidden');
         renderAiBackendStatus(data.ai_backend);
         const formatted = escapeText(data.answer).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
         const source = aiSourceLabel(data.source || 'deterministic_grounded', language);
         const groundingLabel = translate(data.grounding_verified === true ? 'verified' : 'notVerified', language);
         log.innerHTML += `
-          <div lang="${language}">
-            <div class="chat-meta">${source} · ${groundingLabel}</div>
+          <div lang="${language}" class="bg-cyan-950/50 border border-cyan-800/50 rounded-lg p-2.5 text-slate-100">
+            <div class="text-xs text-cyan-400 mb-1">${source} · ${groundingLabel}</div>
             <div>${formatted}</div>
           </div>`;
       } catch (error) {
         if (selection !== STATE.detailRequest) return;
-        $('chatTyping').classList.add('hidden');
-        log.innerHTML += `<p lang="${language}" class="severity-critical">${translate('chatError', language)}</p>`;
+        log.innerHTML += `<p lang="${language}" class="text-red-400">${translate('chatError', language)}</p>`;
       }
       log.scrollTop = log.scrollHeight;
     }
@@ -1235,11 +1036,11 @@
       const metric = (value) => Number.isFinite(value) ? value.toFixed(5) : '—';
 
       const famRows = Object.entries(fams).map(([k, v]) => `
-        <tr>
-          <th scope="row">${escapeText(k)}</th>
-          <td><b>${metric(v.ap)}</b></td>
-          <td>${metric(v.ap_known)}</td>
-          <td>${metric(v.ap_unseen)}</td>
+        <tr class="border-b border-slate-800">
+          <th scope="row" class="py-2 text-slate-200 font-medium">${escapeText(k)}</th>
+          <td class="py-2 font-bold">${metric(v.ap)}</td>
+          <td class="py-2">${metric(v.ap_known)}</td>
+          <td class="py-2">${metric(v.ap_unseen)}</td>
         </tr>`).join('');
 
       $('metricsContent').innerHTML = `
@@ -1248,15 +1049,15 @@
           <div><dt>${t('newAp')}</dt><dd>${metric(m.ap_unseen)}</dd></div>
           <div><dt>${t('faultF1')}</dt><dd>${metric(m.macro_f1_fault_only ?? m.macro_f1)}</dd></div>
         </dl>
-        <p style="color:var(--ink-secondary);">${t('validationNote')}</p>
+        <p class="text-sm text-slate-400">${t('validationNote')}</p>
         <div class="metrics-table">
-          <table>
-            <caption style="text-align:left;font-weight:700;margin-bottom:6px;">${t('families')}</caption>
-            <thead><tr><th scope="col">${t('model')}</th><th scope="col">${t('overallAp')}</th><th scope="col">${t('knownAp')}</th><th scope="col">${t('unseenAp')}</th></tr></thead>
-            <tbody>${famRows || `<tr><td colspan="4">${t('familiesEmpty')}</td></tr>`}</tbody>
+          <table class="w-full text-left text-sm">
+            <caption class="text-left font-bold mb-2">${t('families')}</caption>
+            <thead><tr class="text-slate-400 border-b border-slate-700"><th scope="col">${t('model')}</th><th scope="col">${t('overallAp')}</th><th scope="col">${t('knownAp')}</th><th scope="col">${t('unseenAp')}</th></tr></thead>
+            <tbody>${famRows || `<tr><td colspan="4" class="py-2">${t('familiesEmpty')}</td></tr>`}</tbody>
           </table>
         </div>
-        <details class="model-notes">
+        <details class="model-notes text-slate-400">
           <summary>${t('settingsAndWeights')}</summary>
           <p>${t('featureCount', { count: cv.n_features ?? '—' })} · ${t('temporalNN', { state: t(cv.torch_used ? 'enabled' : 'disabled') })}</p>
           <p>${t('leakageTest', { test: '<code>tests/test_no_leakage.py</code>' })}</p>

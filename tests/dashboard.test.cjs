@@ -354,29 +354,3 @@ test('engineer chat escapes generated HTML before rendering supported emphasis',
   assert.match(markup, /&lt;img/);
   assert.match(markup, /<b>Advice<\/b>/);
 });
-
-test('slash focuses quick filter, filters ranking rows, and reset button restores full list', async () => {
-  const app = await dashboard();
-  const { elements } = app;
-  assert.equal(elements.get('resetFiltersBtn').disabled, true);
-  app.key('/');
-  assert.equal(elements.get('assetSearchInput').focused, true);
-  elements.get('assetSearchInput').value = 'asset_b';
-  elements.get('assetSearchInput').listeners.input({ target: elements.get('assetSearchInput') });
-  assert.equal(elements.get('top10Container').children.length, 1);
-  assert.equal(elements.get('top10Container').children[0].dataset.assetId, 'asset_b');
-  assert.equal(elements.get('resetFiltersBtn').disabled, false);
-  elements.get('resetFiltersBtn').listeners.click();
-  assert.equal(elements.get('top10Container').children.length, 2);
-  assert.equal(elements.get('resetFiltersBtn').disabled, true);
-});
-
-test('interactive crew checklist toggles completion state and updates progress counter', async () => {
-  const app = await dashboard();
-  app.state.detail.explanation.checklist_ru = ['Проверить подшипник', 'Замерить ток'];
-  app.context.renderDetail();
-  assert.equal(app.elements.get('checklistProgress').textContent, '0/2');
-  app.elements.get('checklistUl').children[0].onclick();
-  assert.equal(app.elements.get('checklistProgress').textContent, '1/2');
-  assert.equal(app.elements.get('checklistUl').children[0].classList.contains('is-done'), true);
-});
