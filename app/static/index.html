@@ -942,7 +942,7 @@
       $('clearChatBtn').classList.add('hidden');
       setDetailStatus('loadingAsset');
       try {
-        const res = await fetch(`/api/asset/${encodeURIComponent(assetId)}?date=${encodeURIComponent(date)}&window=35`);
+        const res = await fetch(`/api/asset/${encodeURIComponent(assetId)}?date=${encodeURIComponent(date)}&window=35&use_llm=false`);
         if (!res.ok) throw new Error('Asset details are unavailable');
         const detail = await res.json();
         if (request !== STATE.detailRequest) return;
