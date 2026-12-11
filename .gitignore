@@ -56,4 +56,5 @@ video/out/
 video/public/clips/*.webm
 video/public/clips/*.mp4
 video/public/clips/*.pdf
+_site/
 

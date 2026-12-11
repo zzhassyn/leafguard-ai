@@ -1,4 +1,4 @@
-name: Deploy Executive Deck to GitHub Pages
+name: Deploy LeafGuard Web Dashboard & Deck to GitHub Pages
 
 on:
   push:
@@ -24,14 +24,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Assemble static site
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lightweight export dependencies
         run: |
-          mkdir -p _site/screenshots _site/charts
-          cp docs/LeafGuard_Executive_Deck.html _site/index.html
-          cp docs/LeafGuard_Executive_Deck.pptx _site/LeafGuard_Executive_Deck.pptx
-          cp docs/LeafGuard_Pitch_Deck.pdf _site/LeafGuard_Pitch_Deck.pdf
-          cp docs/screenshots/*.png _site/screenshots/
-          cp docs/charts/*.png _site/charts/
+          pip install --no-cache-dir numpy pandas scipy scikit-learn lightgbm xgboost catboost shap pyyaml joblib pyarrow pydantic fastapi python-multipart
+
+      - name: Build synthetic sandbox demo & export static website
+        run: |
+          python scripts/export_static_site.py --build-sandbox --artifacts-dir .cache/gh-pages-demo --out-dir _site --max-dates 8
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
