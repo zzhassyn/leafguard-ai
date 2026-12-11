@@ -31,7 +31,7 @@ jobs:
 
       - name: Install lightweight export dependencies
         run: |
-          pip install --no-cache-dir numpy pandas scipy scikit-learn lightgbm xgboost catboost shap pyyaml joblib pyarrow pydantic fastapi python-multipart
+          pip install --no-cache-dir numpy pandas scipy scikit-learn lightgbm xgboost catboost shap pyyaml joblib pyarrow pydantic fastapi python-multipart httpx
 
       - name: Build synthetic sandbox demo & export static website
         run: |
